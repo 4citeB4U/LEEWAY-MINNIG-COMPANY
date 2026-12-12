@@ -1,0 +1,6 @@
+{
+  "name": "LeeWay Workforce Command Center",
+  "description": "Executive digital workforce command center for LeeWay Industries within the Master Tablet, providing evidence-driven governance across 16 operational workspaces, 22 departments, and the Mining workforce pilot.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
