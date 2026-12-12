@@ -806,7 +806,6 @@ export function validateCanonicalLocalSnapshot(
     boundary.canonicalWorkerIdentityVerified !== false ||
     boundary.primeIdentityVerified !== false ||
     !Array.isArray(d.workers) ||
-    d.workers.length > 18 ||
     !Array.isArray(d.events) ||
     d.events.length > 150 ||
     !Array.isArray(d.collaborationEvents) ||
