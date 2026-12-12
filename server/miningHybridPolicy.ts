@@ -29,20 +29,36 @@ export interface MiningHybridAllocation {
 }
 
 export interface MiningHybridAdmission {
-  companyId: string;
-  tenantId: string;
+  verifiedIdentity: {
+    source: 'ZITADEL_ROOT_OF_TRUST';
+    tenantId: string;
+    principalSub: string;
+    active: true;
+  };
+  runtimeEvidence: {
+    source: 'RUNTIME_FABRIC';
+    admitted: true;
+    mandateId: string;
+  };
+  resourceGovernorEvidence: {
+    source: 'LEEWAY_RESOURCE_GOVERNOR';
+    authorizationId: string;
+    permissionStatus: 'ACTIVE';
+    revocationStatus: 'NOT_REVOKED' | 'REVOKED';
+  };
+  securityMatrixEvidence: {
+    source: 'LEEWAY_SECURITY_MATRIX';
+    classification: 'MINING_ISOLATED';
+    isolationVerified: true;
+  };
+  deviceEvidence: {
+    source: 'LEEWAY_DEVICE_BRIDGE';
+    deviceId: string;
+    online: true;
+    identityAuthenticated: true;
+    healthStatus: 'ACCEPTABLE';
+  };
   workloadId: string;
-  scope: 'LEEWAY_MINING';
-  securityClassification: 'MINING_ISOLATED';
-  resourceAuthorizationId: string;
-  resourcePermissionValid: boolean;
-  forgedAuthorizationDetected: boolean;
-  revoked: boolean;
-  deviceOnline: boolean;
-  identityAuthenticated: boolean;
-  healthAcceptable: boolean;
-  miningIsolationDemonstrated: boolean;
-  runtimeAdmitted: boolean;
 }
 
 export function allocateMiningHybridSlices(
@@ -73,41 +89,84 @@ export function admitOptionalMiningPhysicalGpu(
   admission: MiningHybridAdmission
 ): { admitted: true; target: 'OPTIONAL_PHYSICAL_GPU' } | { admitted: false; reasonCode: string } {
   if (
-    admission.companyId !== 'LEEWAY_MINING_COMPANY'
+    admission.verifiedIdentity.source !== 'ZITADEL_ROOT_OF_TRUST' ||
+    !admission.verifiedIdentity.tenantId ||
+    !admission.verifiedIdentity.principalSub ||
+    admission.verifiedIdentity.active !== true
   ) {
-    return { admitted: false, reasonCode: 'PHYSICAL_GPU_MINING_SCOPE_DENIED' };
+    return { admitted: false, reasonCode: 'ROOT_OF_TRUST_IDENTITY_UNVERIFIED' };
   }
-  if (admission.tenantId.length === 0 || admission.scope !== 'LEEWAY_MINING') {
-    return { admitted: false, reasonCode: 'MINING_TENANT_SCOPE_MISSING' };
-  }
-  if (admission.securityClassification !== 'MINING_ISOLATED') {
+  if (
+    admission.securityMatrixEvidence.source !== 'LEEWAY_SECURITY_MATRIX' ||
+    admission.securityMatrixEvidence.classification !== 'MINING_ISOLATED' ||
+    admission.securityMatrixEvidence.isolationVerified !== true
+  ) {
     return { admitted: false, reasonCode: 'MINING_ISOLATION_NOT_AUTHORIZED' };
   }
   if (
-    !admission.resourceAuthorizationId ||
-    !admission.resourcePermissionValid ||
-    admission.forgedAuthorizationDetected
+    admission.resourceGovernorEvidence.source !== 'LEEWAY_RESOURCE_GOVERNOR' ||
+    !admission.resourceGovernorEvidence.authorizationId ||
+    admission.resourceGovernorEvidence.permissionStatus !== 'ACTIVE' ||
+    admission.resourceGovernorEvidence.revocationStatus === 'REVOKED'
   ) {
+    if (admission.resourceGovernorEvidence.revocationStatus === 'REVOKED') {
+      return { admitted: false, reasonCode: 'RESOURCE_PERMISSION_REVOKED' };
+    }
     return { admitted: false, reasonCode: 'RESOURCE_AUTHORIZATION_INVALID' };
   }
-  if (admission.revoked) {
-    return { admitted: false, reasonCode: 'RESOURCE_PERMISSION_REVOKED' };
-  }
-  if (!admission.deviceOnline) {
+  if (
+    admission.deviceEvidence.source !== 'LEEWAY_DEVICE_BRIDGE' ||
+    !admission.deviceEvidence.deviceId ||
+    admission.deviceEvidence.online !== true
+  ) {
     return { admitted: false, reasonCode: 'PHYSICAL_GPU_OFFLINE' };
   }
-  if (!admission.identityAuthenticated) {
+  if (admission.deviceEvidence.identityAuthenticated !== true) {
     return { admitted: false, reasonCode: 'PHYSICAL_GPU_IDENTITY_UNVERIFIED' };
   }
-  if (!admission.healthAcceptable) {
+  if (admission.deviceEvidence.healthStatus !== 'ACCEPTABLE') {
     return { admitted: false, reasonCode: 'PHYSICAL_GPU_HEALTH_UNACCEPTABLE' };
   }
-  if (!admission.miningIsolationDemonstrated) {
-    return { admitted: false, reasonCode: 'PHYSICAL_GPU_ISOLATION_UNPROVEN' };
-  }
-  if (!admission.runtimeAdmitted) {
+  if (
+    admission.runtimeEvidence.source !== 'RUNTIME_FABRIC' ||
+    admission.runtimeEvidence.admitted !== true ||
+    !admission.runtimeEvidence.mandateId
+  ) {
     return { admitted: false, reasonCode: 'RUNTIME_ADMISSION_REQUIRED' };
   }
 
   return { admitted: true, target: 'OPTIONAL_PHYSICAL_GPU' };
+}
+
+export const INITIAL_MINING_LCE_WORKER_IDS = [
+  'LCE-001',
+  'LCE-002',
+  'LCE-003',
+  'LCE-004',
+  'LCE-005',
+] as const;
+
+export function expandMiningLogicalWorkers(
+  authenticatedAvailableWorkerCapacity: number,
+  existingWorkerIds: readonly string[] = []
+): string[] {
+  if (!Number.isSafeInteger(authenticatedAvailableWorkerCapacity) ||
+      authenticatedAvailableWorkerCapacity < 0) {
+    throw new RangeError('authenticatedAvailableWorkerCapacity must be a non-negative safe integer');
+  }
+
+  const existing = new Set(existingWorkerIds);
+  for (const id of INITIAL_MINING_LCE_WORKER_IDS) {
+    existing.add(id);
+  }
+
+  const targetCount = Math.max(
+    INITIAL_MINING_LCE_WORKER_IDS.length,
+    authenticatedAvailableWorkerCapacity
+  );
+  for (let index = 1; existing.size < targetCount; index += 1) {
+    existing.add(`LCE-${String(index).padStart(3, '0')}`);
+  }
+
+  return Array.from(existing);
 }

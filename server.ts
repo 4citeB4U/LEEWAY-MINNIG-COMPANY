@@ -1069,7 +1069,15 @@ export function createWorkforceServer(options?: {
         {
           nodeId: typeof body.nodeId === 'string' ? body.nodeId : '',
           hardwareFingerprint: typeof body.hardwareFingerprint === 'string' ? body.hardwareFingerprint : '',
-          ownerConsentVerified: body.ownerConsentVerified === true,
+          ownerConsentEvidence: auth.principal.isCreatorAuthority
+            ? {
+                source: 'ZITADEL_ROOT_OF_TRUST',
+                principalSub: auth.principal.sub,
+                tenantId: auth.principal.tenantId,
+                active: true as const,
+                expiresAtUtc: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+              }
+            : undefined,
           providerClass: (typeof body.providerClass === 'string'
             ? body.providerClass
             : 'SOVEREIGN_OWNED') as NodeProviderClass,
