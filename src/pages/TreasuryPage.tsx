@@ -15,7 +15,7 @@ AUTHORITY: Leonard Lee — The Creator (Exclusive Financial Root of Trust)
 LICENSE: PROPRIETARY
 */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Crown, Lock, ShieldAlert } from 'lucide-react';
 import { DataMode } from '../types/workforce';
 import { DEPARTMENTS, VISUAL_ASSETS } from '../data/canonicalRegistry';
@@ -31,6 +31,15 @@ interface TreasuryPageProps {
 }
 
 export function TreasuryPage({ dataMode }: TreasuryPageProps) {
+  const [receivingAddress, setReceivingAddress] = useState('');
+  const [receivingLimitSats, setReceivingLimitSats] = useState('');
+  const [receivingEpoch, setReceivingEpoch] = useState(0);
+  const [receivingFeedback, setReceivingFeedback] = useState<{
+    httpStatus: number;
+    reasonCode: string;
+    detail: string;
+  } | null>(null);
+  const [receivingLoading, setReceivingLoading] = useState(false);
   const [proposalDestination, setProposalDestination] = useState('');
   const [proposalAmount, setProposalAmount] = useState('');
   const [proposalMemo, setProposalMemo] = useState('');
@@ -41,6 +50,54 @@ export function TreasuryPage({ dataMode }: TreasuryPageProps) {
     detail: string;
     digest?: string | null;
   } | null>(null);
+
+  useEffect(() => {
+    void fetch('/api/treasury/cash-app-receiving', { credentials: 'same-origin' })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json();
+        const config = data.config;
+        if (config?.receivingAddress) setReceivingAddress(config.receivingAddress);
+        if (config?.receivingLimit?.sats) setReceivingLimitSats(String(config.receivingLimit.sats));
+        setReceivingEpoch(Number(config?.destinationApprovalEpoch ?? 0));
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const saveCashAppReceiving = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setReceivingLoading(true);
+    try {
+      const limit = receivingLimitSats.trim() === '' ? null : Number(receivingLimitSats);
+      const response = await fetch('/api/treasury/cash-app-receiving', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          receivingAddress,
+          receivingLimitSats: limit,
+        }),
+      });
+      const data = await response.json();
+      setReceivingFeedback({
+        httpStatus: response.status,
+        reasonCode: data.reasonCode ?? (response.ok ? 'CASH_APP_RECEIVING_CONFIGURED' : 'CONFIGURATION_REJECTED'),
+        detail: data.detail ?? (response.ok ? 'Cash App receiving destination configuration saved.' : 'Configuration rejected.'),
+      });
+      if (response.ok && data.config) {
+        setReceivingAddress(data.config.receivingAddress ?? '');
+        setReceivingEpoch(Number(data.config.destinationApprovalEpoch ?? 0));
+      }
+    } catch (err) {
+      setReceivingFeedback({
+        httpStatus: 0,
+        reasonCode: 'NETWORK_ERROR',
+        detail: err instanceof Error ? err.message : 'Unable to reach receiving configuration.',
+      });
+    } finally {
+      setReceivingLoading(false);
+    }
+  };
 
   const submitTreasuryCheck = async (executeSpend: boolean) => {
     setProposalLoading(true);
@@ -115,6 +172,59 @@ export function TreasuryPage({ dataMode }: TreasuryPageProps) {
         <MetricTile label="Operating Expenses" value="UNAVAILABLE" classification="UNAVAILABLE" detail="Reconciliation pending" />
         <MetricTile label="Watch-Only BTC Wallet" value="0 Keys Held" classification="PROPOSED_CONFIG" detail="Server spend lock 403" accent="gold" />
       </div>
+
+      <SectionPanel
+        title="Cash App Personal — Bitcoin Receiving"
+        subtitle={`Mainnet native SegWit P2WPKH · destination approval epoch ${receivingEpoch}`}
+        accent="gold"
+      >
+        <form onSubmit={saveCashAppReceiving} className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-slate-400 mb-1" htmlFor="cashapp-provider">Provider</label>
+              <input id="cashapp-provider" value="Cash App Personal" disabled className="w-full px-3 py-2 rounded-lg bg-[#060C0A] border border-emerald-500/20 text-slate-400" />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1" htmlFor="cashapp-address">Native SegWit Receiving Address</label>
+              <input
+                id="cashapp-address"
+                value={receivingAddress}
+                onChange={(event) => setReceivingAddress(event.target.value)}
+                placeholder="bc1q..."
+                className="w-full px-3 py-2 rounded-lg bg-[#060C0A] border border-[#D4A843]/30 font-mono-tabular text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1" htmlFor="cashapp-limit">Account Receiving Limit (Sats)</label>
+              <input
+                id="cashapp-limit"
+                type="number"
+                min="1"
+                value={receivingLimitSats}
+                onChange={(event) => setReceivingLimitSats(event.target.value)}
+                placeholder="Creator-configurable"
+                className="w-full px-3 py-2 rounded-lg bg-[#060C0A] border border-emerald-500/20 text-slate-100"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-slate-400">
+              Default disposition: Hold Bitcoin until the Creator decides to sell. Bank settlement remains in the existing Cash App linked-bank settings.
+            </span>
+            <button type="submit" disabled={receivingLoading} className="px-4 py-2 rounded-lg bg-[#1A1308] border border-[#D4A843]/45 text-[#E5B84B] font-semibold disabled:opacity-50">
+              {receivingLoading ? 'Validating...' : 'Replace Receiving Destination'}
+            </button>
+          </div>
+          {receivingFeedback && (
+            <div className="p-3 rounded-lg border border-[#D4A843]/30 bg-[#080D0C]">
+              <div className="font-mono-tabular text-[11px] text-[#E5B84B]">
+                HTTP {receivingFeedback.httpStatus} · {receivingFeedback.reasonCode}
+              </div>
+              <p className="mt-1 text-slate-300">{receivingFeedback.detail}</p>
+            </div>
+          )}
+        </form>
+      </SectionPanel>
 
       {/* Confirmed vs Projected Two-Column Separation */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

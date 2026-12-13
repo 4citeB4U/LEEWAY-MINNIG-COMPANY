@@ -20,6 +20,10 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {
+  readCashAppReceivingConfig,
+  replaceCashAppReceivingConfig,
+} from './server/cashAppReceiving.ts';
+import {
   CANONICAL_FIRST_READ_AUDIT,
   StorageCorruptionError,
   VT_ACCESS_COOKIE,
@@ -365,6 +369,85 @@ export function createWorkforceServer(options?: {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
     const result = validateTreasuryProposal(body);
     res.status(result.httpStatus).json(result);
+  });
+
+  app.get('/api/treasury/cash-app-receiving', async (req, res) => {
+    const env = getEnv();
+    const auth = await evaluateRootOfTrustAuthorization(
+      {
+        action: 'READ_CASH_APP_RECEIVING_CONFIG',
+        requiredScope: 'leeway:workforce:read',
+        authorizationHeader: req.headers.authorization,
+        cookieHeader: req.headers.cookie,
+        originHeader: req.headers.origin,
+        hostHeader: req.headers.host,
+      },
+      env
+    );
+    if (!auth.allowed || !auth.principal) {
+      res.status(auth.httpStatus).json(auth);
+      return;
+    }
+    res.json({
+      allowed: true,
+      config: readCashAppReceivingConfig(stagingBaseDir),
+      spendKeysHeld: 0,
+      providerApiDependency: false,
+    });
+  });
+
+  app.post('/api/treasury/cash-app-receiving', async (req, res) => {
+    const env = getEnv();
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const auth = await evaluateRootOfTrustAuthorization(
+      {
+        action: 'CONFIGURE_CASH_APP_RECEIVING_ADDRESS',
+        requiredScope: 'leeway:creator:approve',
+        authorizationHeader: req.headers.authorization,
+        cookieHeader: req.headers.cookie,
+        originHeader: req.headers.origin,
+        hostHeader: req.headers.host,
+        body,
+      },
+      env
+    );
+    if (!auth.allowed || !auth.principal) {
+      res.status(auth.httpStatus).json({
+        ...auth,
+        spendingConfigured: false,
+        spendKeysHeld: 0,
+      });
+      return;
+    }
+    if (!auth.principal.isCreatorAuthority) {
+      res.status(403).json({
+        allowed: false,
+        reasonCode: 'CASH_APP_RECEIVING_CREATOR_ONLY',
+        spendingConfigured: false,
+        spendKeysHeld: 0,
+      });
+      return;
+    }
+
+    const receivingAddress = typeof body.receivingAddress === 'string' ? body.receivingAddress : '';
+    const limitRaw = body.receivingLimitSats;
+    const receivingLimitSats =
+      typeof limitRaw === 'number'
+        ? limitRaw
+        : typeof limitRaw === 'string' && limitRaw.trim() !== ''
+          ? Number(limitRaw)
+          : null;
+    const result = replaceCashAppReceivingConfig(
+      stagingBaseDir,
+      { address: receivingAddress, receivingLimitSats },
+      auth.principal.sub
+    );
+    res.status(result.ok ? 200 : result.httpStatus).json({
+      allowed: result.ok,
+      ...result,
+      spendingConfigured: false,
+      spendKeysHeld: 0,
+    });
   });
 
   // === CREATOR STANDING MINING MANDATE STATUS & EXECUTIVE CONTROL (SECTIONS 1, 2, 7, 8, 9) ===

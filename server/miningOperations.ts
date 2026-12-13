@@ -35,6 +35,7 @@ import {
   allocateMiningHybridSlices,
   INITIAL_MINING_LCE_WORKER_IDS,
 } from './miningHybridPolicy.ts';
+import { readCashAppReceivingConfig, validateCashAppP2wpkhAddress } from './cashAppReceiving.ts';
 
 export const AUTHORIZED_P100_INSTANCES = INITIAL_MINING_LCE_WORKER_IDS;
 
@@ -276,13 +277,16 @@ function validateSafeServiceUrl(
   };
 }
 
-export function resolveCreatorPayoutAddress(env: EnvSource = process.env): {
+export function resolveCreatorPayoutAddress(env: EnvSource = process.env, baseDir?: string): {
   configured: boolean;
   address: string | null;
   reasonCode: string;
   detail: string;
 } {
-  const raw = (env.LEEWAY_MINING_PAYOUT_ADDRESS ?? '').trim();
+  const cashAppConfig = baseDir
+    ? readCashAppReceivingConfig(baseDir)
+    : null;
+  const raw = (cashAppConfig?.receivingAddress ?? env.LEEWAY_MINING_PAYOUT_ADDRESS ?? '').trim();
   if (!raw) {
     return {
       configured: false,
@@ -292,7 +296,18 @@ export function resolveCreatorPayoutAddress(env: EnvSource = process.env): {
         'LEEWAY_MINING_PAYOUT_ADDRESS is not configured. Per LeeWay Standards, no default example wallet address may ever be substituted for the Creator-owned payout destination.',
     };
   }
-  if (!BTC_BECH32_RE.test(raw) && !BTC_BASE58_RE.test(raw)) {
+  const cashAppValidation = cashAppConfig?.receivingAddress
+    ? validateCashAppP2wpkhAddress(raw)
+    : null;
+  if (cashAppValidation && !cashAppValidation.valid) {
+    return {
+      configured: false,
+      address: null,
+      reasonCode: cashAppValidation.reasonCode,
+      detail: cashAppValidation.detail,
+    };
+  }
+  if (!cashAppValidation && !BTC_BECH32_RE.test(raw) && !BTC_BASE58_RE.test(raw)) {
     return {
       configured: false,
       address: null,
@@ -678,7 +693,7 @@ export class MiningDepartmentSupervisor {
     const store = readMiningStore(this.baseDir);
 
     // 1. Validate Creator-owned payout destination (NEVER substitute a default example wallet)
-    const payout = resolveCreatorPayoutAddress(env);
+    const payout = resolveCreatorPayoutAddress(env, this.baseDir);
     if (!payout.configured || !payout.address) {
       return {
         ok: false,
@@ -1445,7 +1460,7 @@ export class MiningDepartmentSupervisor {
   public getLiveStatusSnapshot() {
     const env = this.getEnv();
     const store = readMiningStore(this.baseDir);
-    const payout = resolveCreatorPayoutAddress(env);
+    const payout = resolveCreatorPayoutAddress(env, this.baseDir);
     const lceCfg = validateSafeServiceUrl(env.LEEWAY_LCE_RUNTIME_URL, 'LEEWAY_LCE_RUNTIME_URL');
     const jobCfg = validateSafeServiceUrl(env.LEEWAY_MINING_JOB_API_URL, 'LEEWAY_MINING_JOB_API_URL');
     const walletCfg = validateSafeServiceUrl(
