@@ -114,6 +114,50 @@ async function startElasticHarness() {
       res.end(JSON.stringify({ ok: true }));
       return;
     }
+    if (req.url === '/v1/lce/sha256d-batch' && req.method === 'POST') {
+      const intervalStartUtc = new Date().toISOString();
+      const totalRange = body.nonceEnd - body.nonceStart + 1;
+      const perWorker = Math.max(1, Math.floor(totalRange / body.workerIds.length));
+      let cursor = body.nonceStart;
+      const workerResults = body.workerIds.map((workerId, index) => {
+        const isLast = index === body.workerIds.length - 1;
+        const count = isLast ? body.nonceEnd - cursor + 1 : perWorker;
+        const nonceStart = cursor;
+        cursor += count;
+        const validShares = [];
+        for (let nonce = nonceStart; nonce <= nonceStart + count - 1; nonce += 1) {
+          const hashHex = sha256dHex(headerHex, nonce);
+          if (hashHex.startsWith('00')) validShares.push({ nonce, hashHex });
+        }
+        return {
+          workerId,
+          uniqueEvaluations: count,
+          nonceStart,
+          nonceEnd: nonceStart + count - 1,
+          elapsedMs: 1,
+          measuredHashrateHs: count,
+          validShares,
+        };
+      });
+      const intervalEndUtc = new Date(Date.now() + 1).toISOString();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        schema: 'leeway.mining.lce-sha256d-batch-result.v1',
+        status: 'COMPLETED',
+        mandateId: body.mandateId,
+        jobId: body.jobId,
+        workId: body.workId,
+        fencingEpoch: body.fencingEpoch,
+        uniqueEvaluations: workerResults.reduce((sum, result) => sum + result.uniqueEvaluations, 0),
+        intervalStartUtc,
+        intervalEndUtc,
+        workerResults,
+        veritas: { status: 'PASS', decisionId: 'TEST_ONLY_NOT_INDEPENDENT_VERITAS' },
+        receipt: { status: 'ADMITTED', receiptId: 'TEST_ONLY_NOT_CANONICAL_RECEIPT', sha256: 'd'.repeat(64) },
+        continuum: { status: 'CHECKPOINTED', recordId: 'TEST_ONLY_NOT_CONTINUUM', sha256: 'c'.repeat(64) },
+      }));
+      return;
+    }
     if (req.url === '/v1/mining/job') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
@@ -147,6 +191,7 @@ async function startElasticHarness() {
     LEEWAY_LCE_RUNTIME_URL: lceUrl,
     LEEWAY_MINING_JOB_API_URL: lceUrl,
     LEEWAY_MINING_PAYOUT_ADDRESS: CREATOR_TEST_PAYOUT,
+    LEEWAY_WORKPLANE_CONTROL_TOKEN: 'test-control-token-mining',
   };
 
   const app = createWorkforceServer({ stagingBaseDir: tempDir, env });

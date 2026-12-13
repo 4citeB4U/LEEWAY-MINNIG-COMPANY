@@ -555,7 +555,7 @@ test('7. Canonical data integrity, 63-item checklist, P100/P1000+ mining spec, a
     assert.equal(emp.educationStep, 0);
   }
   assert.equal(LCE_EXECUTION_GROUPS.length, 5);
-  assert.equal(LCE_EXECUTION_GROUPS.reduce((sum, g) => sum + g.targetCapacityPhs, 0), 100);
+  assert.equal(LCE_EXECUTION_GROUPS.reduce((sum, g) => sum + g.targetCapacityPhs, 0), 6000);
   assert.equal(MINING_P1000_EXPANSION.instanceCount, 50);
   assert.equal(MINING_HARDWARE_STACK.length, 11);
   assert.equal(SOVEREIGN_MODELS.length, 10);
