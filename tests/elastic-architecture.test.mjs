@@ -182,7 +182,10 @@ test('1. Qualification #1-#6 & #11: Single-CPU, Multi-Core, Multi-Node heterogen
     // Reject missing owner consent (403)
     const noConsent = await fetch(`${h.baseUrl}/api/elastic/nodes/register`, {
       method: 'POST',
-      headers: creatorAuth,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer tok-operator-beta-002',
+      },
       body: JSON.stringify({
         nodeId: 'node-unconsented',
         hardwareFingerprint: 'hw-fp-unconsented-01',

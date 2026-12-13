@@ -71,6 +71,14 @@ export type NodeLifecycleState =
   | 'DISCONNECTED'
   | 'REVOKED';
 
+export interface OwnerConsentEvidence {
+  source: 'ZITADEL_ROOT_OF_TRUST';
+  principalSub: string;
+  tenantId: string;
+  active: true;
+  expiresAtUtc: string;
+}
+
 export interface ComputeNodeRecord {
   nodeId: string;
   hardwareFingerprint: string;
@@ -78,7 +86,7 @@ export interface ComputeNodeRecord {
   registeredBySub: string;
   registeredAtUtc: string;
   updatedAtUtc: string;
-  ownerConsentVerified: boolean;
+  ownerConsentEvidence?: OwnerConsentEvidence;
   providerClass: NodeProviderClass;
   architecture: ProcessorArchitecture;
   qualifiedKernel: string;
@@ -400,7 +408,7 @@ export class ElasticMatrixManager {
     input: {
       nodeId: string;
       hardwareFingerprint: string;
-      ownerConsentVerified: boolean;
+      ownerConsentEvidence?: OwnerConsentEvidence;
       providerClass: NodeProviderClass;
       architecture: ProcessorArchitecture;
       qualifiedKernel?: string;
@@ -434,7 +442,14 @@ export class ElasticMatrixManager {
         detail: 'Every physical or virtual compute resource requires a unique hardwareFingerprint.',
       };
     }
-    if (input.ownerConsentVerified !== true) {
+    const consent = input.ownerConsentEvidence;
+    const consentValid =
+      consent?.source === 'ZITADEL_ROOT_OF_TRUST' &&
+      consent.principalSub === principal.sub &&
+      consent.tenantId === principal.tenantId &&
+      consent.active === true &&
+      Date.parse(consent.expiresAtUtc) > Date.now();
+    if (!consentValid) {
       return {
         ok: false,
         httpStatus: 403,
@@ -531,7 +546,7 @@ export class ElasticMatrixManager {
       registeredBySub: principal.sub,
       registeredAtUtc: now,
       updatedAtUtc: now,
-      ownerConsentVerified: true,
+      ownerConsentEvidence: consent,
       providerClass: input.providerClass,
       architecture: input.architecture,
       qualifiedKernel: kernel,
@@ -705,7 +720,8 @@ export class ElasticMatrixManager {
       (n) =>
         n.tenantId === principal.tenantId &&
         (n.state === 'QUALIFIED_IDLE' || n.state === 'ACTIVE_ALLOCATED') &&
-        n.ownerConsentVerified &&
+        n.ownerConsentEvidence?.active === true &&
+        n.ownerConsentEvidence.source === 'ZITADEL_ROOT_OF_TRUST' &&
         n.currentThermalC < n.thermalLimitC &&
         n.eligibleWorkloads.includes(request.domain) &&
         (!request.requiredArchitecture || n.architecture === request.requiredArchitecture) &&

@@ -31,16 +31,15 @@ import {
   type VerifiedPrincipal,
 } from './runtimeContracts.ts';
 import { readElasticMatrixStore } from './elasticMatrix.ts';
+import {
+  allocateMiningHybridSlices,
+  INITIAL_MINING_LCE_WORKER_IDS,
+} from './miningHybridPolicy.ts';
+import { readCashAppReceivingConfig, validateCashAppP2wpkhAddress } from './cashAppReceiving.ts';
 
-export const AUTHORIZED_P100_INSTANCES = [
-  'LCE-001',
-  'LCE-002',
-  'LCE-003',
-  'LCE-004',
-  'LCE-005',
-] as const;
+export const AUTHORIZED_P100_INSTANCES = INITIAL_MINING_LCE_WORKER_IDS;
 
-export type LceInstanceId = (typeof AUTHORIZED_P100_INSTANCES)[number];
+export type LceInstanceId = `LCE-${string}`;
 
 export const ORIGINAL_LCE_SUBSYSTEMS = [
   'Golden Formula Integrity Authority',
@@ -124,6 +123,11 @@ export interface MiningTelemetrySnapshot {
   elasticMiningState?: 'SINGLE_HOST_BASELINE' | 'ELASTIC_DISTRIBUTED_ACTIVE' | 'SAFE_WAITING_NO_ELIGIBLE_CAPACITY';
   elasticActiveNodeIds?: string[];
   elasticActiveCores?: number;
+  hybridAccountingUnit: 'ELIGIBLE_SCHEDULED_WORK_SLICE';
+  hybridLeeWayGpuSlices: number;
+  hybridOptionalPhysicalGpuSlices: number;
+  hybridPhysicalGpuAdmissionStatus: 'NOT_PRESENT' | 'PENDING_VERIFICATION' | 'ADMITTED' | 'REVOKED';
+  hybridNoThroughputClaim: true;
 }
 
 export interface AutonomousEmployeeActionLog {
@@ -172,6 +176,11 @@ const DEFAULT_TELEMETRY: MiningTelemetrySnapshot = {
   elasticMiningState: 'SINGLE_HOST_BASELINE',
   elasticActiveNodeIds: [],
   elasticActiveCores: 0,
+  hybridAccountingUnit: 'ELIGIBLE_SCHEDULED_WORK_SLICE',
+  hybridLeeWayGpuSlices: 0,
+  hybridOptionalPhysicalGpuSlices: 0,
+  hybridPhysicalGpuAdmissionStatus: 'NOT_PRESENT',
+  hybridNoThroughputClaim: true,
 };
 
 const DEFAULT_MINING_STORE: MiningOperationsStoreData = {
@@ -268,13 +277,16 @@ function validateSafeServiceUrl(
   };
 }
 
-export function resolveCreatorPayoutAddress(env: EnvSource = process.env): {
+export function resolveCreatorPayoutAddress(env: EnvSource = process.env, baseDir?: string): {
   configured: boolean;
   address: string | null;
   reasonCode: string;
   detail: string;
 } {
-  const raw = (env.LEEWAY_MINING_PAYOUT_ADDRESS ?? '').trim();
+  const cashAppConfig = baseDir
+    ? readCashAppReceivingConfig(baseDir)
+    : null;
+  const raw = (cashAppConfig?.receivingAddress ?? env.LEEWAY_MINING_PAYOUT_ADDRESS ?? '').trim();
   if (!raw) {
     return {
       configured: false,
@@ -284,7 +296,18 @@ export function resolveCreatorPayoutAddress(env: EnvSource = process.env): {
         'LEEWAY_MINING_PAYOUT_ADDRESS is not configured. Per LeeWay Standards, no default example wallet address may ever be substituted for the Creator-owned payout destination.',
     };
   }
-  if (!BTC_BECH32_RE.test(raw) && !BTC_BASE58_RE.test(raw)) {
+  const cashAppValidation = cashAppConfig?.receivingAddress
+    ? validateCashAppP2wpkhAddress(raw)
+    : null;
+  if (cashAppValidation && !cashAppValidation.valid) {
+    return {
+      configured: false,
+      address: null,
+      reasonCode: cashAppValidation.reasonCode,
+      detail: cashAppValidation.detail,
+    };
+  }
+  if (!cashAppValidation && !BTC_BECH32_RE.test(raw) && !BTC_BASE58_RE.test(raw)) {
     return {
       configured: false,
       address: null,
@@ -670,7 +693,7 @@ export class MiningDepartmentSupervisor {
     const store = readMiningStore(this.baseDir);
 
     // 1. Validate Creator-owned payout destination (NEVER substitute a default example wallet)
-    const payout = resolveCreatorPayoutAddress(env);
+    const payout = resolveCreatorPayoutAddress(env, this.baseDir);
     if (!payout.configured || !payout.address) {
       return {
         ok: false,
@@ -849,9 +872,12 @@ export class MiningDepartmentSupervisor {
     }
 
     // === ACTIVATE_MINING ===
-    const requestedInstances = (
-      Array.isArray(params.instances) && params.instances.length > 0 ? params.instances : ['LCE-001']
-    ).filter((id): id is LceInstanceId => (AUTHORIZED_P100_INSTANCES as readonly string[]).includes(id));
+    const requestedInstances = Array.from(new Set(
+      (Array.isArray(params.instances) && params.instances.length > 0
+        ? params.instances
+        : [...AUTHORIZED_P100_INSTANCES])
+        .filter((id): id is LceInstanceId => /^LCE-[A-Z0-9]+$/.test(id))
+    ));
 
     if (requestedInstances.length === 0) {
       return {
@@ -933,6 +959,7 @@ export class MiningDepartmentSupervisor {
     }
 
     const now = new Date().toISOString();
+    const hybridAllocation = allocateMiningHybridSlices(requestedInstances.length, false);
     const mandate: StandingMiningMandate = {
       mandateId: `MANDATE-MINING-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
       tenantId: params.principal.tenantId,
@@ -963,6 +990,9 @@ export class MiningDepartmentSupervisor {
       poolOrNetworkState: 'CONNECTED_RECEIVING_JOBS',
       targetCapacityPhs: requestedInstances.length * 20,
       targetAchieved: false,
+      hybridLeeWayGpuSlices: hybridAllocation.leewayGpuSlices,
+      hybridOptionalPhysicalGpuSlices: hybridAllocation.optionalPhysicalGpuSlices,
+      hybridPhysicalGpuAdmissionStatus: 'NOT_PRESENT',
     };
 
     this.appendAudit(
@@ -1169,7 +1199,8 @@ export class MiningDepartmentSupervisor {
         const healthyNodes = tenantNodes.filter(
           (n) =>
             (n.state === 'QUALIFIED_IDLE' || n.state === 'ACTIVE_ALLOCATED') &&
-            n.ownerConsentVerified &&
+            n.ownerConsentEvidence?.active === true &&
+            n.ownerConsentEvidence.source === 'ZITADEL_ROOT_OF_TRUST' &&
             n.currentThermalC < n.thermalLimitC
         );
         const totalFreeCores = healthyNodes.reduce(
@@ -1429,7 +1460,7 @@ export class MiningDepartmentSupervisor {
   public getLiveStatusSnapshot() {
     const env = this.getEnv();
     const store = readMiningStore(this.baseDir);
-    const payout = resolveCreatorPayoutAddress(env);
+    const payout = resolveCreatorPayoutAddress(env, this.baseDir);
     const lceCfg = validateSafeServiceUrl(env.LEEWAY_LCE_RUNTIME_URL, 'LEEWAY_LCE_RUNTIME_URL');
     const jobCfg = validateSafeServiceUrl(env.LEEWAY_MINING_JOB_API_URL, 'LEEWAY_MINING_JOB_API_URL');
     const walletCfg = validateSafeServiceUrl(
