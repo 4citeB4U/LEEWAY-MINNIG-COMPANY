@@ -36,6 +36,7 @@ import {
   INITIAL_MINING_LCE_WORKER_IDS,
 } from './miningHybridPolicy.ts';
 import { readCashAppReceivingConfig, validateCashAppP2wpkhAddress } from './cashAppReceiving.ts';
+import { dispatchLceSha256dBatch } from './lceMiningWorkplane.ts';
 
 export const AUTHORIZED_P100_INSTANCES = INITIAL_MINING_LCE_WORKER_IDS;
 
@@ -158,7 +159,7 @@ const DEFAULT_TELEMETRY: MiningTelemetrySnapshot = {
   totalCyclesExecuted: 0,
   totalHashesComputed: 0,
   measuredSustainedHashrateHs: 0,
-  targetCapacityPhs: 20,
+  targetCapacityPhs: 1200,
   targetAchieved: false,
   acceptedShares: 0,
   rejectedShares: 0,
@@ -988,7 +989,7 @@ export class MiningDepartmentSupervisor {
       lceHostConnected: true,
       lceSubsystemsReported: reportedSubsystems,
       poolOrNetworkState: 'CONNECTED_RECEIVING_JOBS',
-      targetCapacityPhs: requestedInstances.length * 20,
+      targetCapacityPhs: requestedInstances.length * 1200,
       targetAchieved: false,
       hybridLeeWayGpuSlices: hybridAllocation.leewayGpuSlices,
       hybridOptionalPhysicalGpuSlices: hybridAllocation.optionalPhysicalGpuSlices,
@@ -1262,55 +1263,63 @@ export class MiningDepartmentSupervisor {
       const sliceSize = mandate.resourceBudget.maxHashesPerSlice;
       store.nextNonceCursor = nonceStart + sliceSize;
 
-      // 4. Execute Bitcoin-compatible 80-byte binary block-header SHA-256d computation
-      let work: Sha256dWorkResult;
-      if (elasticActiveNodeIds.length > 1) {
-        const perNodeSlice = Math.max(1, Math.floor(sliceSize / elasticActiveNodeIds.length));
-        let cursor = nonceStart;
-        let totalHashes = 0;
-        let totalElapsedMs = 0;
-        const combinedShares: Array<{ nonce: number; hashHex: string }> = [];
-
-        for (let idx = 0; idx < elasticActiveNodeIds.length; idx += 1) {
-          if (isFenced()) return;
-          const isLast = idx === elasticActiveNodeIds.length - 1;
-          const count = isLast ? nonceStart + sliceSize - cursor : perNodeSlice;
-          const sub = executeSha256dWorkSlice({
-            jobId,
-            headerHex,
-            bitsHex,
-            targetLeadingZeroHexChars,
-            nonceStart: cursor,
-            maxHashes: count,
-            shouldAbort: () => this.mandateFencingEpoch !== cycleEpoch || cycleAbort.signal.aborted,
-          });
-          cursor += sub.hashesComputed;
-          totalHashes += sub.hashesComputed;
-          totalElapsedMs += sub.elapsedMs;
-          combinedShares.push(...sub.validShares);
-        }
-
-        work = {
+      // 4. Execute only through the authenticated original LCE workplane. No workstation or physical-GPU fallback.
+      const workId = `WORK-${jobId}`;
+      const workerIds = Array.from(new Set([
+        ...mandate.authorizedInstances,
+        ...elasticActiveNodeIds,
+      ]));
+      const controlToken = (env.LEEWAY_WORKPLANE_CONTROL_TOKEN ?? '').trim();
+      const lceDispatch = await dispatchLceSha256dBatch(
+        lceCfg.url,
+        controlToken,
+        {
+          schema: 'leeway.mining.lce-sha256d-batch.v1',
+          mandateId: mandate.mandateId,
+          tenantId: mandate.tenantId,
           jobId,
-          headerFormat: 'BITCOIN_80_BYTE_BINARY_SHA256D',
-          nonceStart,
-          nonceEnd: totalHashes > 0 ? nonceStart + totalHashes - 1 : nonceStart,
-          hashesComputed: totalHashes,
-          elapsedMs: Number(totalElapsedMs.toFixed(3)),
-          measuredHashrateHs: Math.round((totalHashes / Math.max(0.01, totalElapsedMs)) * 1000),
-          validShares: combinedShares,
-        };
-      } else {
-        work = executeSha256dWorkSlice({
-          jobId,
+          workId,
+          fencingEpoch: cycleEpoch,
           headerHex,
-          bitsHex,
-          targetLeadingZeroHexChars,
+          bitsHex: bitsHex ?? null,
+          targetLeadingZeroHexChars: targetLeadingZeroHexChars ?? null,
           nonceStart,
-          maxHashes: sliceSize,
-          shouldAbort: () => this.mandateFencingEpoch !== cycleEpoch || cycleAbort.signal.aborted,
-        });
+          nonceEnd: nonceStart + sliceSize - 1,
+          workerIds,
+          physicalGpuAllowed: false,
+          scope: 'LEEWAY_MINING',
+          accountingUnit: 'ELIGIBLE_SCHEDULED_WORK_SLICE',
+          veritasRequired: true,
+          receiptRequired: true,
+          continuumCheckpointRequired: true,
+        }
+      );
+      if (!lceDispatch.ok) {
+        if (isFenced()) return;
+        store.telemetry.poolOrNetworkState = 'SUSPENDED';
+        store.telemetry.lastError = `${lceDispatch.reasonCode}: ${lceDispatch.detail}`;
+        mandate.state = 'SUSPENDED';
+        mandate.updatedAtUtc = new Date().toISOString();
+        this.stopLoop();
+        writeMiningStore(store, this.baseDir);
+        return;
       }
+
+      const intervalElapsedMs = Math.max(
+        0.01,
+        Date.parse(lceDispatch.response.intervalEndUtc) - Date.parse(lceDispatch.response.intervalStartUtc)
+      );
+      const combinedShares = lceDispatch.response.workerResults.flatMap((result) => result.validShares);
+      const work: Sha256dWorkResult = {
+        jobId,
+        headerFormat: 'BITCOIN_80_BYTE_BINARY_SHA256D',
+        nonceStart,
+        nonceEnd: nonceStart + lceDispatch.response.uniqueEvaluations - 1,
+        hashesComputed: lceDispatch.response.uniqueEvaluations,
+        elapsedMs: intervalElapsedMs,
+        measuredHashrateHs: Math.round((lceDispatch.response.uniqueEvaluations / intervalElapsedMs) * 1000),
+        validShares: combinedShares,
+      };
 
       if (isFenced()) return;
 
@@ -1492,11 +1501,11 @@ export class MiningDepartmentSupervisor {
       architecture: {
         p100Instances: AUTHORIZED_P100_INSTANCES.map((id) => ({
           instanceId: id,
-          targetCapacityPhs: 20,
+          targetCapacityPhs: 1200,
           authorizedInMandate: Boolean(store.mandate?.authorizedInstances.includes(id)),
           achieved: false as const,
         })),
-        p100CombinedTargetPhs: 100,
+        p100CombinedTargetPhs: 6000,
         p1000ExpansionInstances: 50,
         p1000SeparatelyQualified: true,
         originalLceSubsystems: ORIGINAL_LCE_SUBSYSTEMS,
