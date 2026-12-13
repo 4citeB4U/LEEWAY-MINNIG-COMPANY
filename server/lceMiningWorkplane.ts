@@ -15,6 +15,60 @@ AUTHORITY: Leonard Lee — The Creator / 4citeB4U/LEEWAY-MINNIG-COMPANY
 LICENSE: PROPRIETARY
 */
 
+import { createHash } from 'node:crypto';
+
+/*
+LEEWAY HEADER — DO NOT REMOVE
+REGION: LEEWAY.MINING.LCE.WORK.IDENTITY
+TAG: LEEWAY.P1200.EXACT.ALLOCATION.IDENTITY.V1
+WHAT: Identify exact computational nonce allocations.
+WHY: Prevent repeated work identity and replay ambiguity.
+WHO: Original LeeWay Mining supervisor.
+WHERE: Existing authenticated LCE workplane.
+WHEN: Master Batch 04.25.
+HOW: Deterministic identity digest; not mining.
+AUTHORITY: Identity does not grant execution.
+*/
+
+export function createLceWorkIdentity(
+  mandateId: string,
+  tenantId: string,
+  jobId: string,
+  headerHex: string,
+  nonceStart: number,
+  nonceEnd: number
+): string {
+  if (
+    ![mandateId, tenantId, jobId].every(
+      value => typeof value === 'string' &&
+        value.length > 0
+    ) ||
+    typeof headerHex !== 'string' ||
+    !/^[a-fA-F0-9]{160}$/.test(headerHex) ||
+    !Number.isSafeInteger(nonceStart) ||
+    !Number.isSafeInteger(nonceEnd) ||
+    nonceStart < 0 ||
+    nonceEnd < nonceStart ||
+    nonceEnd > 0xffffffff
+  ) {
+    throw new Error('LCE_WORK_IDENTITY_INVALID');
+  }
+
+  const identity = JSON.stringify([
+    'LEEWAY_LCE_ALLOCATION_V1',
+    mandateId,
+    tenantId,
+    jobId,
+    headerHex.slice(0, 152).toLowerCase(),
+    nonceStart,
+    nonceEnd
+  ]);
+
+  return 'WORK-' + createHash('sha256')
+    .update(identity, 'utf8')
+    .digest('hex');
+}
+
 export interface LceSha256dBatchRequest {
   schema: 'leeway.mining.lce-sha256d-batch.v1';
   mandateId: string;
@@ -81,7 +135,69 @@ export function validateLceSha256dBatchResponse(
   ) {
     return { ok: false, reasonCode: 'LCE_BATCH_RESPONSE_BINDING_MISMATCH', detail: 'The LCE response did not match the exact authorized batch identity.' };
   }
-  const workerResults = body.workerResults as LceSha256dWorkerResult[];
+  // Match the original Runtime splitNonceRange contract.
+  // All counters are exact integers, not approximations.
+
+  if (
+    !Number.isSafeInteger(request.nonceStart) ||
+    !Number.isSafeInteger(request.nonceEnd) ||
+    request.nonceStart < 0 ||
+    request.nonceEnd > 0xffffffff ||
+    request.nonceEnd < request.nonceStart ||
+    !Array.isArray(request.workerIds) ||
+    request.workerIds.length === 0 ||
+    new Set(request.workerIds).size !==
+      request.workerIds.length
+  ) {
+    return {
+      ok: false,
+      reasonCode: 'LCE_REQUEST_ALLOCATION_INVALID',
+      detail: 'The authorized nonce allocation is invalid.'
+    };
+  }
+
+  const totalRequested =
+    BigInt(request.nonceEnd) -
+    BigInt(request.nonceStart) + 1n;
+
+  const workerCount =
+    BigInt(request.workerIds.length);
+
+  if (totalRequested < workerCount) {
+    return {
+      ok: false,
+      reasonCode: 'LCE_REQUEST_ALLOCATION_INVALID',
+      detail: 'Every worker requires a nonempty allocation.'
+    };
+  }
+
+  const base = totalRequested / workerCount;
+  const remainder = totalRequested % workerCount;
+
+  const expectedPartitions = new Map<
+    string,
+    { start: bigint; end: bigint; count: bigint }
+  >();
+
+  let cursor = BigInt(request.nonceStart);
+
+  for (const [index, workerId] of
+    request.workerIds.entries()) {
+
+    const count = base +
+      (BigInt(index) < remainder ? 1n : 0n);
+
+    expectedPartitions.set(workerId, {
+      start: cursor,
+      end: cursor + count - 1n,
+      count
+    });
+
+    cursor += count;
+  }
+
+  const workerResults =
+    body.workerResults as LceSha256dWorkerResult[];
   const requestedWorkers = new Set(request.workerIds);
   const seenWorkers = new Set<string>();
   let uniqueEvaluations = 0n;
@@ -95,13 +211,80 @@ export function validateLceSha256dBatchResponse(
       !/^[0-9]+$/.test(result.uniqueEvaluations) ||
       BigInt(result.uniqueEvaluations) < 0n ||
       !Number.isFinite(result.elapsedMs) ||
-      result.elapsedMs < 0 ||
+      result.elapsedMs <= 0 ||
       !Number.isFinite(result.measuredHashrateHs) ||
       result.measuredHashrateHs < 0 ||
       !Array.isArray(result.validShares)
     ) {
       return { ok: false, reasonCode: 'LCE_BATCH_WORKER_RESULT_INVALID', detail: 'The LCE response contained an invalid or duplicate worker result.' };
     }
+    const partition =
+      expectedPartitions.get(result.workerId);
+
+    if (
+      !partition ||
+      typeof result.nonceStart !== 'string' ||
+      typeof result.nonceEnd !== 'string' ||
+      result.nonceStart !==
+        partition.start.toString(10) ||
+      result.nonceEnd !==
+        partition.end.toString(10) ||
+      result.uniqueEvaluations !==
+        partition.count.toString(10)
+    ) {
+      return {
+        ok: false,
+        reasonCode: 'LCE_WORKER_PARTITION_MISMATCH',
+        detail: 'Worker output differs from its exact authorized allocation.'
+      };
+    }
+
+    // Verify reported rate from actual count and
+    // elapsed milliseconds. Never multiply by an
+    // additional factor of one thousand.
+
+    const exactRate =
+      Number(partition.count) * 1000 /
+      result.elapsedMs;
+
+    const tolerance =
+      Math.max(1e-9, exactRate * 1e-9);
+
+    if (
+      !Number.isFinite(exactRate) ||
+      Math.abs(
+        result.measuredHashrateHs - exactRate
+      ) > tolerance
+    ) {
+      return {
+        ok: false,
+        reasonCode: 'LCE_WORKER_HASHRATE_MISMATCH',
+        detail: 'Reported throughput disagrees with the evaluation count and elapsed interval.'
+      };
+    }
+
+    const seenShareNonces = new Set<number>();
+
+    for (const share of result.validShares) {
+      if (
+        !share ||
+        !Number.isSafeInteger(share.nonce) ||
+        BigInt(share.nonce) < partition.start ||
+        BigInt(share.nonce) > partition.end ||
+        seenShareNonces.has(share.nonce) ||
+        typeof share.hashHex !== 'string' ||
+        !/^[a-fA-F0-9]{64}$/.test(share.hashHex)
+      ) {
+        return {
+          ok: false,
+          reasonCode: 'LCE_WORKER_SHARE_IDENTITY_INVALID',
+          detail: 'Share identity is outside its worker allocation or duplicated.'
+        };
+      }
+
+      seenShareNonces.add(share.nonce);
+    }
+
     seenWorkers.add(result.workerId);
     uniqueEvaluations += BigInt(result.uniqueEvaluations);
   }
@@ -110,8 +293,13 @@ export function validateLceSha256dBatchResponse(
     typeof body.uniqueEvaluations !== 'string' ||
     !/^[0-9]+$/.test(body.uniqueEvaluations) ||
     body.uniqueEvaluations !== uniqueEvaluations.toString(10) ||
+    uniqueEvaluations !== totalRequested ||
     typeof body.intervalStartUtc !== 'string' ||
     typeof body.intervalEndUtc !== 'string' ||
+    !Number.isFinite(Date.parse(body.intervalStartUtc)) ||
+    !Number.isFinite(Date.parse(body.intervalEndUtc)) ||
+    Date.parse(body.intervalEndUtc) <=
+      Date.parse(body.intervalStartUtc) ||
     body.veritas?.status !== 'PASS' ||
     typeof body.veritas?.decisionId !== 'string' ||
     body.receipt?.status !== 'ADMITTED' ||

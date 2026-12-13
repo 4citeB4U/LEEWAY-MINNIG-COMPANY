@@ -36,7 +36,10 @@ import {
   INITIAL_MINING_LCE_WORKER_IDS,
 } from './miningHybridPolicy.ts';
 import { readCashAppReceivingConfig, validateCashAppP2wpkhAddress } from './cashAppReceiving.ts';
-import { dispatchLceSha256dBatch } from './lceMiningWorkplane.ts';
+import {
+  createLceWorkIdentity,
+  dispatchLceSha256dBatch,
+} from './lceMiningWorkplane.ts';
 
 export const AUTHORIZED_P100_INSTANCES = INITIAL_MINING_LCE_WORKER_IDS;
 
@@ -1264,7 +1267,14 @@ export class MiningDepartmentSupervisor {
       store.nextNonceCursor = nonceStart + sliceSize;
 
       // 4. Execute only through the authenticated original LCE workplane. No workstation or physical-GPU fallback.
-      const workId = `WORK-${jobId}`;
+      const workId = createLceWorkIdentity(
+        mandate.mandateId,
+        mandate.tenantId,
+        jobId,
+        headerHex,
+        nonceStart,
+        nonceStart + sliceSize - 1
+      );
       const workerIds = Array.from(new Set([
         ...mandate.authorizedInstances,
         ...elasticActiveNodeIds,
@@ -1305,10 +1315,16 @@ export class MiningDepartmentSupervisor {
         return;
       }
 
-      const intervalElapsedMs = Math.max(
-        0.01,
-        Date.parse(lceDispatch.response.intervalEndUtc) - Date.parse(lceDispatch.response.intervalStartUtc)
-      );
+      const intervalElapsedMs =
+        Date.parse(lceDispatch.response.intervalEndUtc) -
+        Date.parse(lceDispatch.response.intervalStartUtc);
+
+      if (
+        !Number.isFinite(intervalElapsedMs) ||
+        intervalElapsedMs <= 0
+      ) {
+        throw new Error('LCE_EXECUTION_INTERVAL_INVALID');
+      }
       const combinedShares = lceDispatch.response.workerResults.flatMap((result) => result.validShares);
       const evaluationCount = BigInt(lceDispatch.response.uniqueEvaluations);
       const work: Sha256dWorkResult = {
@@ -1318,7 +1334,7 @@ export class MiningDepartmentSupervisor {
         nonceEnd: nonceStart + Number(evaluationCount) - 1,
         hashesComputed: Number(evaluationCount),
         elapsedMs: intervalElapsedMs,
-        measuredHashrateHs: Number((evaluationCount * 1000n) / BigInt(Math.max(1, Math.round(intervalElapsedMs)))),
+        measuredHashrateHs: Number(evaluationCount) * 1000 / intervalElapsedMs,
         validShares: combinedShares,
       };
 
