@@ -131,9 +131,9 @@ async function startElasticHarness() {
         }
         return {
           workerId,
-          uniqueEvaluations: count,
-          nonceStart,
-          nonceEnd: nonceStart + count - 1,
+          uniqueEvaluations: String(count),
+          nonceStart: String(nonceStart),
+          nonceEnd: String(nonceStart + count - 1),
           elapsedMs: 1,
           measuredHashrateHs: count,
           validShares,
@@ -148,7 +148,7 @@ async function startElasticHarness() {
         jobId: body.jobId,
         workId: body.workId,
         fencingEpoch: body.fencingEpoch,
-        uniqueEvaluations: workerResults.reduce((sum, result) => sum + result.uniqueEvaluations, 0),
+        uniqueEvaluations: String(workerResults.reduce((sum, result) => sum + BigInt(result.uniqueEvaluations), 0n)),
         intervalStartUtc,
         intervalEndUtc,
         workerResults,

@@ -38,9 +38,9 @@ export interface LceSha256dBatchRequest {
 
 export interface LceSha256dWorkerResult {
   workerId: string;
-  uniqueEvaluations: number;
-  nonceStart: number;
-  nonceEnd: number;
+  uniqueEvaluations: string;
+  nonceStart: string;
+  nonceEnd: string;
   elapsedMs: number;
   measuredHashrateHs: number;
   validShares: Array<{ nonce: number; hashHex: string }>;
@@ -53,7 +53,7 @@ export interface LceSha256dBatchResponse {
   jobId: string;
   workId: string;
   fencingEpoch: number;
-  uniqueEvaluations: number;
+  uniqueEvaluations: string;
   intervalStartUtc: string;
   intervalEndUtc: string;
   workerResults: LceSha256dWorkerResult[];
@@ -84,15 +84,16 @@ export function validateLceSha256dBatchResponse(
   const workerResults = body.workerResults as LceSha256dWorkerResult[];
   const requestedWorkers = new Set(request.workerIds);
   const seenWorkers = new Set<string>();
-  let uniqueEvaluations = 0;
+  let uniqueEvaluations = 0n;
   for (const result of workerResults) {
     if (
       !result ||
       typeof result.workerId !== 'string' ||
       !requestedWorkers.has(result.workerId) ||
       seenWorkers.has(result.workerId) ||
-      !Number.isSafeInteger(result.uniqueEvaluations) ||
-      result.uniqueEvaluations < 0 ||
+      typeof result.uniqueEvaluations !== 'string' ||
+      !/^[0-9]+$/.test(result.uniqueEvaluations) ||
+      BigInt(result.uniqueEvaluations) < 0n ||
       !Number.isFinite(result.elapsedMs) ||
       result.elapsedMs < 0 ||
       !Number.isFinite(result.measuredHashrateHs) ||
@@ -102,12 +103,13 @@ export function validateLceSha256dBatchResponse(
       return { ok: false, reasonCode: 'LCE_BATCH_WORKER_RESULT_INVALID', detail: 'The LCE response contained an invalid or duplicate worker result.' };
     }
     seenWorkers.add(result.workerId);
-    uniqueEvaluations += result.uniqueEvaluations;
+    uniqueEvaluations += BigInt(result.uniqueEvaluations);
   }
   if (
     seenWorkers.size !== request.workerIds.length ||
-    !Number.isSafeInteger(body.uniqueEvaluations) ||
-    body.uniqueEvaluations !== uniqueEvaluations ||
+    typeof body.uniqueEvaluations !== 'string' ||
+    !/^[0-9]+$/.test(body.uniqueEvaluations) ||
+    body.uniqueEvaluations !== uniqueEvaluations.toString(10) ||
     typeof body.intervalStartUtc !== 'string' ||
     typeof body.intervalEndUtc !== 'string' ||
     body.veritas?.status !== 'PASS' ||

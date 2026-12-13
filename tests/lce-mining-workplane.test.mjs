@@ -49,9 +49,9 @@ function request() {
 function response() {
   const workerResults = request().workerIds.map((workerId, index) => ({
     workerId,
-    uniqueEvaluations: 1600,
-    nonceStart: index * 1600,
-    nonceEnd: index * 1600 + 1599,
+    uniqueEvaluations: '1600',
+    nonceStart: String(index * 1600),
+    nonceEnd: String(index * 1600 + 1599),
     elapsedMs: 1000,
     measuredHashrateHs: 1600000,
     validShares: [],
@@ -63,7 +63,7 @@ function response() {
     jobId: 'JOB-001',
     workId: 'WORK-JOB-001',
     fencingEpoch: 7,
-    uniqueEvaluations: 8000,
+    uniqueEvaluations: '8000',
     intervalStartUtc: '2026-12-12T18:00:00.000Z',
     intervalEndUtc: '2026-12-12T18:00:01.000Z',
     workerResults,

@@ -1310,14 +1310,15 @@ export class MiningDepartmentSupervisor {
         Date.parse(lceDispatch.response.intervalEndUtc) - Date.parse(lceDispatch.response.intervalStartUtc)
       );
       const combinedShares = lceDispatch.response.workerResults.flatMap((result) => result.validShares);
+      const evaluationCount = BigInt(lceDispatch.response.uniqueEvaluations);
       const work: Sha256dWorkResult = {
         jobId,
         headerFormat: 'BITCOIN_80_BYTE_BINARY_SHA256D',
         nonceStart,
-        nonceEnd: nonceStart + lceDispatch.response.uniqueEvaluations - 1,
-        hashesComputed: lceDispatch.response.uniqueEvaluations,
+        nonceEnd: nonceStart + Number(evaluationCount) - 1,
+        hashesComputed: Number(evaluationCount),
         elapsedMs: intervalElapsedMs,
-        measuredHashrateHs: Math.round((lceDispatch.response.uniqueEvaluations / intervalElapsedMs) * 1000),
+        measuredHashrateHs: Number((evaluationCount * 1000n) / BigInt(Math.max(1, Math.round(intervalElapsedMs)))),
         validShares: combinedShares,
       };
 

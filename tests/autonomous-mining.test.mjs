@@ -170,16 +170,16 @@ async function startMiningHarness(overrides = {}) {
         }
         return {
           workerId,
-          uniqueEvaluations: count,
-          nonceStart,
-          nonceEnd: nonceStart + count - 1,
+          uniqueEvaluations: String(count),
+          nonceStart: String(nonceStart),
+          nonceEnd: String(nonceStart + count - 1),
           elapsedMs: 1,
           measuredHashrateHs: count,
           validShares,
         };
       });
       const intervalEndUtc = new Date(Date.now() + 1).toISOString();
-      const total = workerResults.reduce((sum, result) => sum + result.uniqueEvaluations, 0);
+      const total = workerResults.reduce((sum, result) => sum + BigInt(result.uniqueEvaluations), 0n);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         schema: 'leeway.mining.lce-sha256d-batch-result.v1',
@@ -188,7 +188,7 @@ async function startMiningHarness(overrides = {}) {
         jobId: jsonBody.jobId,
         workId: jsonBody.workId,
         fencingEpoch: jsonBody.fencingEpoch,
-        uniqueEvaluations: total,
+        uniqueEvaluations: String(total),
         intervalStartUtc,
         intervalEndUtc,
         workerResults,
