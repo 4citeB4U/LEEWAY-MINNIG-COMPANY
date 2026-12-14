@@ -278,3 +278,14 @@ test('All performance targets preserved', () => {
   assert.equal(mathematicalPolicy.hashTrialsEliminated,0);
   assert.equal(mathematicalPolicy.waveSchedulingEnabled,false);
 });
+// Single-worker development qualification precedes the five-worker mission target.
+test('campaign accepts a single worker without reducing the production target', t => {
+  const dir = directory(t);
+  const base = { ...fixture(), workerIds: ['F1'] };
+  const request = reserve(dir, base, 16, true);
+  assert.deepEqual(request.workerIds, ['F1']);
+  assert.equal(request.nonceStart, 0);
+  assert.equal(request.nonceEnd, 15);
+  assert.deepEqual(decode(encode(request)), request);
+  assert.equal(mathematicalPolicy.minimumWorkers, 5);
+});

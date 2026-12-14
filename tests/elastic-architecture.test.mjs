@@ -117,11 +117,11 @@ async function startElasticHarness() {
     if (req.url === '/v1/lce/sha256d-batch' && req.method === 'POST') {
       const intervalStartUtc = new Date().toISOString();
       const totalRange = body.nonceEnd - body.nonceStart + 1;
-      const perWorker = Math.max(1, Math.floor(totalRange / body.workerIds.length));
+      const perWorker = Math.floor(totalRange / body.workerIds.length);
+      const remainder = totalRange % body.workerIds.length;
       let cursor = body.nonceStart;
       const workerResults = body.workerIds.map((workerId, index) => {
-        const isLast = index === body.workerIds.length - 1;
-        const count = isLast ? body.nonceEnd - cursor + 1 : perWorker;
+        const count = perWorker + (index < remainder ? 1 : 0);
         const nonceStart = cursor;
         cursor += count;
         const validShares = [];
@@ -135,7 +135,7 @@ async function startElasticHarness() {
           nonceStart: String(nonceStart),
           nonceEnd: String(nonceStart + count - 1),
           elapsedMs: 1,
-          measuredHashrateHs: count,
+          measuredHashrateHs: count * 1000, // Synthetic count per 1 ms expressed in H/s.
           validShares,
         };
       });

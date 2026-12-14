@@ -155,11 +155,11 @@ async function startMiningHarness(overrides = {}) {
     if (req.url === '/v1/lce/sha256d-batch' && req.method === 'POST') {
       const intervalStartUtc = new Date().toISOString();
       const totalRange = jsonBody.nonceEnd - jsonBody.nonceStart + 1;
-      const perWorker = Math.max(1, Math.floor(totalRange / jsonBody.workerIds.length));
+      const perWorker = Math.floor(totalRange / jsonBody.workerIds.length);
+      const remainder = totalRange % jsonBody.workerIds.length;
       let cursor = jsonBody.nonceStart;
       const workerResults = jsonBody.workerIds.map((workerId, index) => {
-        const isLast = index === jsonBody.workerIds.length - 1;
-        const count = isLast ? jsonBody.nonceEnd - cursor + 1 : perWorker;
+        const count = perWorker + (index < remainder ? 1 : 0);
         const nonceStart = cursor;
         cursor += count;
         const validShares = [];
@@ -174,7 +174,7 @@ async function startMiningHarness(overrides = {}) {
           nonceStart: String(nonceStart),
           nonceEnd: String(nonceStart + count - 1),
           elapsedMs: 1,
-          measuredHashrateHs: count,
+          measuredHashrateHs: count * 1000, // Synthetic count per 1 ms expressed in H/s.
           validShares,
         };
       });

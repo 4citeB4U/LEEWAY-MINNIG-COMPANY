@@ -94,7 +94,7 @@ function validate(request: Request): void {
     request.nonceEnd < SPACE &&
     request.nonceEnd >= request.nonceStart &&
     Array.isArray(request.workerIds) &&
-    request.workerIds.length >= 5 &&
+    request.workerIds.length >= 1 &&
     request.workerIds.every(id =>
       typeof id === 'string' && id.length > 0
     ) &&
@@ -391,7 +391,7 @@ export function reserve(
     requireCondition(
       /^[a-fA-F0-9]{160}$/.test(base.headerHex) &&
       Array.isArray(base.workerIds) &&
-      base.workerIds.length >= 5 &&
+      base.workerIds.length >= 1 &&
       new Set(base.workerIds).size === base.workerIds.length &&
       Number.isSafeInteger(desiredCount) &&
       desiredCount >= base.workerIds.length,
