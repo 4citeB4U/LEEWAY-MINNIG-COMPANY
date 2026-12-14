@@ -93,6 +93,7 @@ export const MINER_001_COMPUTATIONAL_NODES = [
   { id: 'INTERMEDIATE_STATE_VALIDATION', function: 'Compare intermediate state against trusted training vectors.', authority: 'Independent qualification evidence required' },
   { id: 'FINAL_DIGEST_VALIDATION', function: 'Validate the exact SHA-256d digest and inclusive target comparison.', authority: 'Original LCE mathematical engine' },
   { id: 'ERROR_DIAGNOSTICS', function: 'Classify invalid input, incorrect state, duplicate work, interruption, or resource denial.', authority: 'Diagnostics and original Runtime recovery' },
+  { id: 'NONCE_PARTITIONING', function: 'Create bounded, disjoint nonce intervals without dispatching work.', authority: 'Original Runtime and Resource Governor' },
   { id: 'PERFORMANCE_MEASUREMENT', function: 'Report actual completed work and observed elapsed time only.', authority: 'Original Runtime readback; no synthetic throughput claim' },
 ] as const;
 
@@ -147,3 +148,60 @@ export const MINER_001_CURRICULUM = [
     status: 'NOT_STARTED',
   },
 ] as const;
+
+export const MINER_001_CAMPAIGN_PLAN = Object.freeze([
+  {
+    id: 'A',
+    stage: 'FUNDAMENTAL_OPERATIONS',
+    proposedExercises: 1_000,
+    currentSyntheticExerciseLimit: 1_000,
+    state: 'BOUNDED_SYNTHETIC_TEST_ONLY',
+  },
+  {
+    id: 'B',
+    stage: 'COMPUTATIONAL_COMPOSITION',
+    proposedExercises: 10_000,
+    currentSyntheticExerciseLimit: 0,
+    state: 'RESOURCE_REVIEW_REQUIRED',
+  },
+  {
+    id: 'C',
+    stage: 'SHA256_INTERMEDIATE_STATE',
+    proposedExercises: 100_000,
+    currentSyntheticExerciseLimit: 0,
+    state: 'RESOURCE_REVIEW_REQUIRED',
+  },
+  {
+    id: 'D',
+    stage: 'SYNTHETIC_OCCUPATIONAL',
+    proposedExercises: 1_000_000,
+    currentSyntheticExerciseLimit: 0,
+    state: 'RESOURCE_REVIEW_REQUIRED',
+  },
+] as const);
+
+export const MINER_001_NODE_READINESS = Object.freeze(
+  MINER_001_COMPUTATIONAL_NODES.map((node) => ({
+    ...node,
+    implementationState:
+      node.id === 'INTERMEDIATE_STATE_VALIDATION'
+        ? 'SYNTHETIC_TRACE_STRUCTURE_CHECK_ONLY'
+        : 'SYNTHETIC_REFERENCE_EXECUTABLE_NOT_PRODUCTION_BOUND',
+  }))
+);
+
+export const MINER_001_OPERATIONAL_READINESS = Object.freeze({
+  employeeState: 'PENDING_ENROLLMENT',
+  trainingState: 'NOT_STARTED_IN_LIVE_EMPLOYEE_NAMESPACE',
+  runtimeFabric: 'NOT_CONNECTED',
+  machineConsciousness: 'NOT_CONNECTED',
+  digitalBrain: 'NO_CANONICAL_EMPLOYEE_NAMESPACE_READBACK',
+  continuum: 'NO_DURABLE_EMPLOYEE_CHECKPOINT_READBACK',
+  nativeLce: 'NO_NATIVE_PRODUCTION_BINDING',
+  resourceGovernor: 'NOT_CONNECTED',
+  veritas: 'NOT_CONNECTED',
+  receiptAuthority: 'NOT_CONNECTED',
+  learningLedger: 'NOT_CONNECTED',
+  productionDispatch: 'NOT_AUTHORIZED',
+  productionHashrateHs: null,
+} as const);

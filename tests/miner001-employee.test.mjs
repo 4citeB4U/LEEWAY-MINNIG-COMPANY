@@ -139,7 +139,7 @@ test('Miner-001 is one canonical, unqualified deterministic employee identity', 
   assert.equal(identity.performanceObjectives.productionQualifiedHashrateHs, null);
   assert.equal(identity.performanceObjectives.minimumPhsPerWorker, '1000');
   assert.equal(identity.performanceObjectives.directTargetPhsPerWorker, '1200+');
-  assert.equal(MINER_001_COMPUTATIONAL_NODES.length, 12);
+  assert.equal(MINER_001_COMPUTATIONAL_NODES.length, 13);
   assert.deepEqual(MINER_001_CURRICULUM.map((stage) => stage.status), Array(7).fill('NOT_STARTED'));
 });
 

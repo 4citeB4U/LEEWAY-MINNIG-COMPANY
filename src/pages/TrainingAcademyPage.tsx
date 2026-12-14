@@ -18,7 +18,14 @@ LICENSE: PROPRIETARY
 import React, { useState } from 'react';
 import { DataMode } from '../types/workforce';
 import { EDUCATION_STEPS, EMPLOYEE_EXECUTION_LIFECYCLE_18, EMPLOYEES } from '../data/canonicalRegistry';
-import { MINER_001_CURRICULUM, MINER_001_EMPLOYEE_IDENTITY } from '../../server/miner001/employee.ts';
+import {
+  MINER_001_CAMPAIGN_PLAN,
+  MINER_001_CURRICULUM,
+  MINER_001_EMPLOYEE_IDENTITY,
+  MINER_001_NODE_READINESS,
+  MINER_001_OPERATIONAL_READINESS,
+} from '../../server/miner001/employee.ts';
+import { MINING_WORKFORCE_EMPLOYEES } from '../../server/miningWorkforce/employees/index.ts';
 import {
   BoundaryNotice,
   MetricTile,
@@ -51,6 +58,14 @@ const CURRICULA_TRACKS = [
     summary: 'Seven synthetic occupational stages for the deterministic SHA-256d specialist; all stages are unstarted and do not qualify production execution.',
     modules: MINER_001_CURRICULUM.map((stage) => `${stage.stage}. ${stage.title} — ${stage.status}`),
   },
+  ...MINING_WORKFORCE_EMPLOYEES.map((employee) => ({
+    id: `trk-${employee.canonicalId}`,
+    name: employee.name,
+    summary: `${employee.occupationalMission} Synthetic scenarios only; occupational qualification remains NOT_QUALIFIED.`,
+    modules: employee.curriculum.map(
+      (stage) => `${stage.title} — ${stage.status}: ${stage.competency}`
+    ),
+  })),
   {
     id: 'trk-finance',
     name: 'Finance and Treasury',
@@ -293,6 +308,66 @@ export function TrainingAcademyPage({ dataMode, onSelectEmployee }: TrainingAcad
           </button>
         </SectionPanel>
       </div>
+
+      <SectionPanel
+        title={`${MINER_001_EMPLOYEE_IDENTITY.name} — Runtime, Training & Node State`}
+        subtitle="Source-backed readiness only; live Digital Brain and Runtime readback are not connected"
+        accent="gold"
+      >
+        <div className="mb-4 p-3 rounded-lg bg-[#141108] border border-[#D4A843]/30 text-xs text-amber-100 leading-relaxed">
+          The deterministic reference kernel and synthetic harness are source/test capabilities, not a live employee session. No production work, resource lease, Veritas decision, receipt, Learning admission, or hashrate is asserted.
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          {Object.entries(MINER_001_OPERATIONAL_READINESS).map(([authority, state]) => (
+            <div key={authority} className="p-3 rounded-lg bg-[#08100E] border border-emerald-500/14">
+              <div className="text-slate-400 capitalize">{authority.replace(/([A-Z])/g, ' $1')}</div>
+              <div className="mt-1 font-mono-tabular text-amber-300">
+                {state === null ? 'NOT_MEASURED' : state}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-6">
+          <div>
+            <h3 className="text-xs font-semibold text-emerald-300 mb-2">Executable Responsibility Nodes</h3>
+            <div className="space-y-2">
+              {MINER_001_NODE_READINESS.map((node) => (
+                <div key={node.id} className="flex items-start justify-between gap-3 p-2.5 rounded-lg bg-[#08100E] border border-emerald-500/10">
+                  <div className="min-w-0">
+                    <div className="font-mono-tabular text-[11px] text-slate-200">{node.id}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">{node.function}</div>
+                  </div>
+                  <span className="shrink-0 text-[10px] text-sky-300 text-right">
+                    {node.implementationState === 'SYNTHETIC_TRACE_STRUCTURE_CHECK_ONLY'
+                      ? 'Trace structure only'
+                      : 'Synthetic reference only'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-semibold text-emerald-300 mb-2">Bounded Synthetic Campaign Plan</h3>
+            <div className="space-y-2">
+              {MINER_001_CAMPAIGN_PLAN.map((campaign) => (
+                <div key={campaign.id} className="p-3 rounded-lg bg-[#08100E] border border-emerald-500/10">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-semibold text-slate-200">Campaign {campaign.id}</span>
+                    <span className="font-mono-tabular text-[10px] text-amber-300">{campaign.state}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1">{campaign.stage}</div>
+                  <div className="text-[11px] text-slate-300 mt-1">
+                    Proposed: {campaign.proposedExercises.toLocaleString()} · Current synthetic limit: {campaign.currentSyntheticExerciseLimit.toLocaleString()}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </SectionPanel>
 
       {/* 18-Stage Employee Execution Lifecycle */}
       <SectionPanel
