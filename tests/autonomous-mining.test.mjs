@@ -99,7 +99,7 @@ async function startMiningHarness(overrides = {}) {
     injectStaleNext: false,
     injectJobFailuresRemaining: 0,
     currentJobId: 'job-btc-0001',
-    currentHeaderHex: '00000020leewayp100lce001blockheaderprefix0001',
+    currentHeaderHex: '00000020' + '11'.repeat(72) + '00000000',
     targetLeadingZeroHexChars: 2, // ~1 in 256 hashes finds genuine SHA-256d share rapidly in tests
     submittedShares: [],
     rejectedShares: [],
@@ -165,7 +165,7 @@ async function startMiningHarness(overrides = {}) {
         const validShares = [];
         const requiredPrefix = '0'.repeat(state.targetLeadingZeroHexChars);
         for (let nonce = nonceStart; nonce <= nonceStart + count - 1; nonce += 1) {
-          const hashHex = sha256dHex(jsonBody.headerHex, nonce);
+          const hashHex = sha256dHex(jsonBody.headerHex.slice(0, 152), nonce);
           if (hashHex.startsWith(requiredPrefix)) validShares.push({ nonce, hashHex });
         }
         return {
@@ -222,7 +222,7 @@ async function startMiningHarness(overrides = {}) {
 
     if (req.url === '/v1/mining/submit' && req.method === 'POST') {
       // Cryptographically re-verify submitted SHA-256d proof of work!
-      const expectedHash = sha256dHex(state.currentHeaderHex, Number(jsonBody.nonce));
+      const expectedHash = sha256dHex(state.currentHeaderHex.slice(0, 152), Number(jsonBody.nonce));
       const requiredPrefix = '0'.repeat(state.targetLeadingZeroHexChars);
       const valid =
         jsonBody.jobId === state.currentJobId &&
@@ -461,7 +461,7 @@ test('2. Creator activates 1 genuine LCE instance (LCE-001): autonomous backgrou
     });
     assert.equal(actRes.status, 200);
     const actData = await actRes.json();
-    assert.equal(actData.mandate.state, 'ACTIVE');
+    assert.equal(actData.mandate.state, 'ACTIVE', actData.telemetry?.lastError ?? 'No error detail');
     assert.deepEqual(actData.mandate.authorizedInstances, ['LCE-001']);
     assert.equal(actData.mandate.creatorPayoutAddressVerified, CREATOR_TEST_PAYOUT_ADDRESS);
     assert.equal(actData.mandate.spendKeysHeld, 0);
