@@ -37,6 +37,7 @@ import {
   ElasticMatrixManager,
   readElasticMatrixStore,
 } from './elasticMatrix.ts';
+import { MINER_001_EMPLOYEE_IDENTITY } from './miner001/employee.ts';
 
 export type LifecycleStageName =
   | 'INVESTIGATE'
@@ -96,6 +97,7 @@ export interface EmployeeBlueprint {
   identityOrigin: 'EXISTING_CANONICAL_EXECUTIVE' | 'MINING_PILOT_IDENTITY' | 'COMPANY_WIDE_DEPARTMENT_LEAD';
   isMiningPilot: boolean;
   isNonCertifyingCompliance: boolean;
+  qualificationRequirement?: 'STANDARD_WORKFORCE_BASELINE' | 'MINER_001_OCCUPATIONAL_CURRICULUM_AND_VERITAS';
   allowedActions: string[];
   authorizedTools: string[];
   memoryNamespace: string;
@@ -273,6 +275,25 @@ export const CANONICAL_EMPLOYEE_BLUEPRINTS: EmployeeBlueprint[] = [
     memoryNamespace: '/leeway/comms/agent-receipts-comms',
     recommendedSovereignModel: 'echo',
     operationalBoundary: 'Compiles evidence-linked executive briefs; never mints Receipt Authority signatures.',
+  },
+  {
+    canonicalId: MINER_001_EMPLOYEE_IDENTITY.canonicalId,
+    badgeCode: MINER_001_EMPLOYEE_IDENTITY.badgeCode,
+    name: MINER_001_EMPLOYEE_IDENTITY.name,
+    occupation: MINER_001_EMPLOYEE_IDENTITY.occupation,
+    departmentId: MINER_001_EMPLOYEE_IDENTITY.departmentId,
+    departmentName: MINER_001_EMPLOYEE_IDENTITY.departmentName,
+    supervisor: 'Director of Mining Operations',
+    identityOrigin: 'MINING_PILOT_IDENTITY',
+    isMiningPilot: false,
+    isNonCertifyingCompliance: false,
+    qualificationRequirement: 'MINER_001_OCCUPATIONAL_CURRICULUM_AND_VERITAS',
+    allowedActions: ['OPERATIONAL_DIAGNOSTIC'],
+    authorizedTools: ['Employee Profile Read-Only', 'Synthetic Training Fixtures (non-production)'],
+    memoryNamespace: '/leeway/mining/leeway-miner-001',
+    recommendedSovereignModel: 'NONE_REQUIRED_FOR_DETERMINISTIC_EXECUTION',
+    operationalBoundary:
+      'Deterministic SHA-256d specialist; no mining dispatch, production authority, local hashing fallback, treasury control, or self-certification. Original Runtime/LCE and independent authorities remain required.',
   },
   // === COMPANY-WIDE REUSABLE DEPARTMENT LEADS (ALL REMAINING OPERATIONAL/SHARED/PILOT DEPTS) ===
   {
@@ -1124,6 +1145,16 @@ export function qualifyEmployee(
       httpStatus: 403,
       reasonCode: 'EMPLOYEE_REVOKED',
       detail: `Employee "${canonicalId}" is REVOKED and cannot be qualified without a fresh Creator re-admission audit.`,
+    };
+  }
+
+  if (blueprint.qualificationRequirement === 'MINER_001_OCCUPATIONAL_CURRICULUM_AND_VERITAS') {
+    return {
+      ok: false,
+      httpStatus: 409,
+      reasonCode: 'OCCUPATIONAL_QUALIFICATION_NOT_ADMITTED',
+      detail:
+        'LEEWAY-MINER-001 requires occupational curriculum evidence, an independent Veritas decision, and an eligible canonical qualification record. Fixture results and the generic workforce safety exam cannot qualify this employee.',
     };
   }
 

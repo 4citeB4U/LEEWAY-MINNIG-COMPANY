@@ -18,6 +18,7 @@ LICENSE: PROPRIETARY
 import React, { useState } from 'react';
 import { DataMode } from '../types/workforce';
 import { EDUCATION_STEPS, EMPLOYEE_EXECUTION_LIFECYCLE_18, EMPLOYEES } from '../data/canonicalRegistry';
+import { MINER_001_CURRICULUM, MINER_001_EMPLOYEE_IDENTITY } from '../../server/miner001/employee.ts';
 import {
   BoundaryNotice,
   MetricTile,
@@ -43,6 +44,12 @@ const CURRICULA_TRACKS = [
       'Watch-Only Treasury & Zero-Spend-Key Enforcement',
       'Practical Recovery & Continuum Checkpoint Drill',
     ],
+  },
+  {
+    id: 'trk-miner-001',
+    name: MINER_001_EMPLOYEE_IDENTITY.name,
+    summary: 'Seven synthetic occupational stages for the deterministic SHA-256d specialist; all stages are unstarted and do not qualify production execution.',
+    modules: MINER_001_CURRICULUM.map((stage) => `${stage.stage}. ${stage.title} — ${stage.status}`),
   },
   {
     id: 'trk-finance',
