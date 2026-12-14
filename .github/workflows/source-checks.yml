@@ -1,0 +1,33 @@
+# LEEWAY HEADER — DO NOT REMOVE
+# REGION: TOOLING.MINING.CI
+# TAG: LEEWAY.MINING.SOURCE.CHECKS
+# WHAT: Run non-production source validation on proposed changes.
+# WHY: Detect regressions before publication to main.
+# WHO: LeeWay Mining Company source contributors.
+# WHERE: .github/workflows/source-checks.yml
+# WHEN: 2026-12-13
+# HOW: Read-only GitHub Actions, no deployment, no mining.
+name: Source checks
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run validate:headers
+      - run: npm test
+      - run: npm run build
+        env:
+          GITHUB_PAGES: 'true'

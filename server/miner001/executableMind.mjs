@@ -110,7 +110,7 @@ function runSyntheticCampaign({seed=1,exercises=1000,stage="FUNDAMENTAL_OPERATIO
  for(let i=0;i<exercises;i++){
   const op=stage==="COMPUTATIONAL_COMPOSITION"?"ADD32_THEN_XOR32":ops[i%ops.length];
   const a=next(),b=next(),c=next();
-  const input=["ROTR32","SHR32"].includes(op)?[a,i%33]:["NOT32","SIGMA0","SIGMA1","sigma0","sigma1"].includes(op)?[a]:["CH32","MAJ32","ADD32_THEN_XOR32"].includes(op)?[a,b,c]:[a,b];
+  const input=["ROTR32","SHR32"].includes(op)?[a,Math.floor(i/ops.length)%33]:["NOT32","SIGMA0","SIGMA1","sigma0","sigma1"].includes(op)?[a]:["CH32","MAJ32","ADD32_THEN_XOR32"].includes(op)?[a,b,c]:[a,b];
   const expected=oracle(op,input),actual=executeNode(op,input),ok=actual===expected;if(ok)passed++;
   operationCounts[op]=(operationCounts[op]??0)+1;
   results.push({index:i,operation:op,input,expected,actual,passed:ok});
