@@ -97,7 +97,7 @@ async function startElasticHarness() {
   const modelUrl = `http://127.0.0.1:${modelServer.address().port}/api/generate`;
 
   // Loopback Original LCE & Job API for distributed elastic LCE test
-  const headerHex = '00000020leewayelasticdistributedlceheader001';
+  const headerHex = '00000020' + '22'.repeat(72) + '00000000';
   const acceptedShares = [];
   const lceServer = http.createServer(async (req, res) => {
     const chunks = [];
@@ -117,16 +117,16 @@ async function startElasticHarness() {
     if (req.url === '/v1/lce/sha256d-batch' && req.method === 'POST') {
       const intervalStartUtc = new Date().toISOString();
       const totalRange = body.nonceEnd - body.nonceStart + 1;
-      const perWorker = Math.max(1, Math.floor(totalRange / body.workerIds.length));
+      const perWorker = Math.floor(totalRange / body.workerIds.length);
+      const remainder = totalRange % body.workerIds.length;
       let cursor = body.nonceStart;
       const workerResults = body.workerIds.map((workerId, index) => {
-        const isLast = index === body.workerIds.length - 1;
-        const count = isLast ? body.nonceEnd - cursor + 1 : perWorker;
+        const count = perWorker + (index < remainder ? 1 : 0);
         const nonceStart = cursor;
         cursor += count;
         const validShares = [];
         for (let nonce = nonceStart; nonce <= nonceStart + count - 1; nonce += 1) {
-          const hashHex = sha256dHex(headerHex, nonce);
+          const hashHex = sha256dHex(body.headerHex.slice(0, 152), nonce);
           if (hashHex.startsWith('00')) validShares.push({ nonce, hashHex });
         }
         return {
@@ -135,7 +135,7 @@ async function startElasticHarness() {
           nonceStart: String(nonceStart),
           nonceEnd: String(nonceStart + count - 1),
           elapsedMs: 1,
-          measuredHashrateHs: count,
+          measuredHashrateHs: count * 1000, // Synthetic count per 1 ms expressed in H/s.
           validShares,
         };
       });
@@ -171,7 +171,7 @@ async function startElasticHarness() {
       return;
     }
     if (req.url === '/v1/mining/submit') {
-      const expected = sha256dHex(headerHex, Number(body.nonce));
+      const expected = sha256dHex(headerHex.slice(0, 152), Number(body.nonce));
       const ok = body.hashHex === expected && expected.startsWith('00');
       if (ok) acceptedShares.push(body);
       res.writeHead(ok ? 200 : 400, { 'Content-Type': 'application/json' });
@@ -713,7 +713,7 @@ test('3. Qualification #12, #13 & #16: Distributed Elastic LCE Mining + Persiste
     ]);
     // 8 total cores minus 1 essential reserve core = 7 elastic mining cores!
     assert.equal(miningStatus.telemetry.elasticActiveCores, 7);
-    assert.ok(miningStatus.telemetry.acceptedShares >= 1);
+    assert.ok(miningStatus.telemetry.acceptedShares >= 1, miningStatus.telemetry.lastError ?? 'No accepted synthetic shares');
     assert.ok(h.acceptedShares.length >= 1);
 
     // Revoke both mining nodes -> autonomous mining enters SAFE_WAITING cleanly (never manufactures capacity!)

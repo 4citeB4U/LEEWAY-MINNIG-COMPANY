@@ -36,7 +36,13 @@ import {
   INITIAL_MINING_LCE_WORKER_IDS,
 } from './miningHybridPolicy.ts';
 import { readCashAppReceivingConfig, validateCashAppP2wpkhAddress } from './cashAppReceiving.ts';
-import { dispatchLceSha256dBatch } from './lceMiningWorkplane.ts';
+import {
+  dispatchLceSha256dBatch,
+} from './lceMiningWorkplane.ts';
+import {
+  reserve as reserveCampaign,
+  complete as completeCampaign
+} from './lceMathematicalCampaign.ts';
 
 export const AUTHORIZED_P100_INSTANCES = INITIAL_MINING_LCE_WORKER_IDS;
 
@@ -580,7 +586,6 @@ export class MiningDepartmentSupervisor {
   private readonly getEnv: () => EnvSource;
   private timer: NodeJS.Timeout | null = null;
   private tickInProgress = false;
-  private lastKnownJobId: string | null = null;
   private mandateFencingEpoch = 0;
   private activeCycleAbortController: AbortController | null = null;
 
@@ -1179,10 +1184,11 @@ export class MiningDepartmentSupervisor {
         return;
       }
 
-      if (this.lastKnownJobId && this.lastKnownJobId !== jobId) {
-        store.nextNonceCursor = 0;
-      }
-      this.lastKnownJobId = jobId;
+      const campaignMayInitialize =
+        store.nextNonceCursor === 0 &&
+        store.telemetry.totalCyclesExecuted === 0 &&
+        store.telemetry.totalHashesComputed === 0 &&
+        store.telemetry.activeJobId === null;
       store.telemetry.activeJobId = jobId;
       store.telemetry.poolOrNetworkState = 'CONNECTED_RECEIVING_JOBS';
       store.telemetry.consecutiveFailures = 0;
@@ -1258,42 +1264,91 @@ export class MiningDepartmentSupervisor {
 
       if (isFenced()) return;
 
-      // 3. agent-worker-scheduler: Allocate non-overlapping nonce slice(s) within standing budget
-      const nonceStart = store.nextNonceCursor;
-      const sliceSize = mandate.resourceBudget.maxHashesPerSlice;
-      store.nextNonceCursor = nonceStart + sliceSize;
+      // Persist mathematical allocation before dispatch.
 
-      // 4. Execute only through the authenticated original LCE workplane. No workstation or physical-GPU fallback.
-      const workId = `WORK-${jobId}`;
       const workerIds = Array.from(new Set([
         ...mandate.authorizedInstances,
-        ...elasticActiveNodeIds,
+        ...elasticActiveNodeIds
       ]));
-      const controlToken = (env.LEEWAY_WORKPLANE_CONTROL_TOKEN ?? '').trim();
+
+      const controlToken =
+        (env.LEEWAY_WORKPLANE_CONTROL_TOKEN ?? '').trim();
+
+      if (!controlToken) {
+        if (isFenced()) return;
+        store.telemetry.lastError =
+          'LCE_WORKPLANE_CONTROL_UNCONFIGURED';
+        writeMiningStore(store,this.baseDir);
+        return;
+      }
+
+      let request;
+
+      try {
+
+        request = reserveCampaign(
+          this.baseDir,
+          {
+            schema: 'leeway.mining.lce-sha256d-batch.v1',
+            mandateId: mandate.mandateId,
+            tenantId: mandate.tenantId,
+            jobId,
+            fencingEpoch: cycleEpoch,
+            headerHex,
+            bitsHex: bitsHex ?? null,
+            targetLeadingZeroHexChars:
+              targetLeadingZeroHexChars ?? null,
+            workerIds,
+            physicalGpuAllowed: false,
+            scope: 'LEEWAY_MINING',
+            accountingUnit: 'ELIGIBLE_SCHEDULED_WORK_SLICE',
+            veritasRequired: true,
+            receiptRequired: true,
+            continuumCheckpointRequired: true
+          },
+          mandate.resourceBudget.maxHashesPerSlice,
+          campaignMayInitialize
+        );
+
+      } catch (error) {
+
+        if (isFenced()) return;
+
+        const reason = error instanceof Error
+          ? error.message
+          : 'CAMPAIGN_RESERVATION_FAILED';
+
+        store.telemetry.lastError = reason;
+
+        if (reason !== 'CAMPAIGN_AUTHENTIC_NEW_HEADER_REQUIRED') {
+
+          mandate.state = 'SUSPENDED';
+          mandate.updatedAtUtc = new Date().toISOString();
+          store.telemetry.poolOrNetworkState = 'SUSPENDED';
+          this.stopLoop();
+        }
+
+        writeMiningStore(store,this.baseDir);
+        return;
+      }
+
+      const nonceStart = request.nonceStart;
+      const workId = request.workId;
+
+      if (isFenced()) return;
+
+      store.nextNonceCursor = request.nonceEnd + 1;
+
+      writeMiningStore(store,this.baseDir);
+
+      if (isFenced()) return;
+
       const lceDispatch = await dispatchLceSha256dBatch(
         lceCfg.url,
         controlToken,
-        {
-          schema: 'leeway.mining.lce-sha256d-batch.v1',
-          mandateId: mandate.mandateId,
-          tenantId: mandate.tenantId,
-          jobId,
-          workId,
-          fencingEpoch: cycleEpoch,
-          headerHex,
-          bitsHex: bitsHex ?? null,
-          targetLeadingZeroHexChars: targetLeadingZeroHexChars ?? null,
-          nonceStart,
-          nonceEnd: nonceStart + sliceSize - 1,
-          workerIds,
-          physicalGpuAllowed: false,
-          scope: 'LEEWAY_MINING',
-          accountingUnit: 'ELIGIBLE_SCHEDULED_WORK_SLICE',
-          veritasRequired: true,
-          receiptRequired: true,
-          continuumCheckpointRequired: true,
-        }
+        request
       );
+
       if (!lceDispatch.ok) {
         if (isFenced()) return;
         store.telemetry.poolOrNetworkState = 'SUSPENDED';
@@ -1305,10 +1360,16 @@ export class MiningDepartmentSupervisor {
         return;
       }
 
-      const intervalElapsedMs = Math.max(
-        0.01,
-        Date.parse(lceDispatch.response.intervalEndUtc) - Date.parse(lceDispatch.response.intervalStartUtc)
-      );
+      const intervalElapsedMs =
+        Date.parse(lceDispatch.response.intervalEndUtc) -
+        Date.parse(lceDispatch.response.intervalStartUtc);
+
+      if (
+        !Number.isFinite(intervalElapsedMs) ||
+        intervalElapsedMs <= 0
+      ) {
+        throw new Error('LCE_EXECUTION_INTERVAL_INVALID');
+      }
       const combinedShares = lceDispatch.response.workerResults.flatMap((result) => result.validShares);
       const evaluationCount = BigInt(lceDispatch.response.uniqueEvaluations);
       const work: Sha256dWorkResult = {
@@ -1318,7 +1379,7 @@ export class MiningDepartmentSupervisor {
         nonceEnd: nonceStart + Number(evaluationCount) - 1,
         hashesComputed: Number(evaluationCount),
         elapsedMs: intervalElapsedMs,
-        measuredHashrateHs: Number((evaluationCount * 1000n) / BigInt(Math.max(1, Math.round(intervalElapsedMs)))),
+        measuredHashrateHs: Number(evaluationCount) * 1000 / intervalElapsedMs,
         validShares: combinedShares,
       };
 
@@ -1457,7 +1518,14 @@ export class MiningDepartmentSupervisor {
       );
 
       if (!isFenced()) {
+
         writeMiningStore(store, this.baseDir);
+
+        completeCampaign(
+          this.baseDir,
+          workId,
+          lceDispatch.response
+        );
       }
     } finally {
       if (this.activeCycleAbortController === cycleAbort) {

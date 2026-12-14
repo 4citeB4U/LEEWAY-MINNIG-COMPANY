@@ -99,7 +99,7 @@ async function startMiningHarness(overrides = {}) {
     injectStaleNext: false,
     injectJobFailuresRemaining: 0,
     currentJobId: 'job-btc-0001',
-    currentHeaderHex: '00000020leewayp100lce001blockheaderprefix0001',
+    currentHeaderHex: '00000020' + '11'.repeat(72) + '00000000',
     targetLeadingZeroHexChars: 2, // ~1 in 256 hashes finds genuine SHA-256d share rapidly in tests
     submittedShares: [],
     rejectedShares: [],
@@ -155,17 +155,17 @@ async function startMiningHarness(overrides = {}) {
     if (req.url === '/v1/lce/sha256d-batch' && req.method === 'POST') {
       const intervalStartUtc = new Date().toISOString();
       const totalRange = jsonBody.nonceEnd - jsonBody.nonceStart + 1;
-      const perWorker = Math.max(1, Math.floor(totalRange / jsonBody.workerIds.length));
+      const perWorker = Math.floor(totalRange / jsonBody.workerIds.length);
+      const remainder = totalRange % jsonBody.workerIds.length;
       let cursor = jsonBody.nonceStart;
       const workerResults = jsonBody.workerIds.map((workerId, index) => {
-        const isLast = index === jsonBody.workerIds.length - 1;
-        const count = isLast ? jsonBody.nonceEnd - cursor + 1 : perWorker;
+        const count = perWorker + (index < remainder ? 1 : 0);
         const nonceStart = cursor;
         cursor += count;
         const validShares = [];
         const requiredPrefix = '0'.repeat(state.targetLeadingZeroHexChars);
         for (let nonce = nonceStart; nonce <= nonceStart + count - 1; nonce += 1) {
-          const hashHex = sha256dHex(jsonBody.headerHex, nonce);
+          const hashHex = sha256dHex(jsonBody.headerHex.slice(0, 152), nonce);
           if (hashHex.startsWith(requiredPrefix)) validShares.push({ nonce, hashHex });
         }
         return {
@@ -174,7 +174,7 @@ async function startMiningHarness(overrides = {}) {
           nonceStart: String(nonceStart),
           nonceEnd: String(nonceStart + count - 1),
           elapsedMs: 1,
-          measuredHashrateHs: count,
+          measuredHashrateHs: count * 1000, // Synthetic count per 1 ms expressed in H/s.
           validShares,
         };
       });
@@ -222,7 +222,7 @@ async function startMiningHarness(overrides = {}) {
 
     if (req.url === '/v1/mining/submit' && req.method === 'POST') {
       // Cryptographically re-verify submitted SHA-256d proof of work!
-      const expectedHash = sha256dHex(state.currentHeaderHex, Number(jsonBody.nonce));
+      const expectedHash = sha256dHex(state.currentHeaderHex.slice(0, 152), Number(jsonBody.nonce));
       const requiredPrefix = '0'.repeat(state.targetLeadingZeroHexChars);
       const valid =
         jsonBody.jobId === state.currentJobId &&
@@ -461,7 +461,7 @@ test('2. Creator activates 1 genuine LCE instance (LCE-001): autonomous backgrou
     });
     assert.equal(actRes.status, 200);
     const actData = await actRes.json();
-    assert.equal(actData.mandate.state, 'ACTIVE');
+    assert.equal(actData.mandate.state, 'ACTIVE', actData.telemetry?.lastError ?? 'No error detail');
     assert.deepEqual(actData.mandate.authorizedInstances, ['LCE-001']);
     assert.equal(actData.mandate.creatorPayoutAddressVerified, CREATOR_TEST_PAYOUT_ADDRESS);
     assert.equal(actData.mandate.spendKeysHeld, 0);
