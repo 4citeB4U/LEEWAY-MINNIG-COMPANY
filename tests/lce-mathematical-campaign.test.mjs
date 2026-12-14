@@ -1,3 +1,20 @@
+/*
+LEEWAY HEADER — DO NOT REMOVE
+REGION: TESTS.MINING.MATHEMATICAL.CAMPAIGN
+TAG: LEEWAY.P1200.CAMPAIGN.TESTS
+5WH:
+  WHAT: Validate existing mathematical campaign serialization and reservation behavior.
+  WHY: Detect replay, corruption and accounting errors without dispatching mining.
+  WHO: LeeWay Mining Company contributors.
+  WHERE: tests/lce-mathematical-campaign.test.mjs
+  WHEN: 2026-12-13 header repair; original test body preserved.
+  HOW: Existing deterministic synthetic test fixtures.
+OWNERSHIP: Leonard Lee — The Creator / LeeWay Industries
+AGENTS: agent-worker-scheduler, agent-lce-orchestrator
+AUTHORITY: LeeWay Standards R23; no production execution grant.
+LICENSE: PROPRIETARY
+*/
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

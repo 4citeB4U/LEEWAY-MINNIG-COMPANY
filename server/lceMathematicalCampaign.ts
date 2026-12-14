@@ -2,14 +2,17 @@
 LEEWAY HEADER — DO NOT REMOVE
 REGION: LEEWAY.MINING.MATHEMATICAL.CAMPAIGN
 TAG: LEEWAY.P1200.CAMPAIGN.V1
+5WH:
 WHAT: Exact work encoding and persistent reservations.
 WHY: Reduce redundant representation and prevent replay.
 WHO: LeeWay Mining Supervisor.
-WHERE: Original Mining/LCE integration.
+WHERE: server/lceMathematicalCampaign.ts
 WHEN: Master Batch 04.27-R1.
 HOW: Reversible descriptors and atomic storage.
 AUTHORITY: Bookkeeping only, not execution admission.
 OWNERSHIP: Leonard Lee / LeeWay Industries.
+AGENTS: agent-worker-scheduler, agent-lce-orchestrator
+LICENSE: PROPRIETARY
 */
 
 import fs from 'node:fs';
