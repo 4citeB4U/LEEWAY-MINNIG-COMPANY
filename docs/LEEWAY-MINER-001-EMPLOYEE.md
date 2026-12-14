@@ -21,7 +21,7 @@ LICENSE: PROPRIETARY
 
 This is the first dedicated deterministic SHA-256d employee identity in the Mining Company's source registry. The company already has eight proposed general Mining workforce identities; this record does not replace them or claim to be the first workforce record of any kind.
 
-The employee identity, twelve computational-node responsibilities, seven-stage occupational curriculum, fixture evaluator, and employee-directory projection are owned here. Runtime Fabric and Machine Consciousness remain the controller authorities. OpenCode owns the LCE mathematical engine and native execution; Codex owns production/authority integration. This contribution does not create another runtime, scheduler, Formula, verifier, receipt writer, persistence authority, or hashing engine.
+The employee identity, thirteen computational-node responsibilities, seven-stage occupational curriculum, fixture evaluator, and employee-directory projection are owned here. Runtime Fabric and Machine Consciousness remain the controller authorities. OpenCode owns the LCE mathematical engine and native execution; Codex owns production/authority integration. This contribution does not create another runtime, scheduler, Formula, verifier, receipt writer, persistence authority, or hashing engine.
 
 ## Current source references
 
@@ -36,7 +36,7 @@ The employee identity, twelve computational-node responsibilities, seven-stage o
 
 ## Implemented source capability
 
-- `server/miner001/employee.ts` is the canonical profile imported by both the backend workforce blueprint and the Master Tablet-facing Employee Directory. It declares the deterministic identity, non-production capabilities, no-model-in-hot-path constraint, twelve node responsibilities, seven curriculum stages, inherited historical targets, and all unbound authority states. Declared capabilities are not runtime authorization grants.
+- `server/miner001/employee.ts` is the canonical profile imported by both the backend workforce blueprint and the Master Tablet-facing Employee Directory. It declares the deterministic identity, non-production capabilities, no-model-in-hot-path constraint, thirteen node responsibilities (including nonce partitioning), seven curriculum stages, inherited historical targets, and all unbound authority states. Declared capabilities are not runtime authorization grants.
 - `server/miner001/syntheticTraining.ts` supplies exact arithmetic and hash vectors through an injected evaluator. It does not implement a SHA-256d production kernel, dispatch mining, persist training as a credential, issue receipts, or admit Learning Ledger events. Results are marked `SYNTHETIC_TRAINING_FIXTURE_ONLY` and remain non-qualifying.
 - `server/workforceEngine.ts` exposes the identity through the existing tenant-scoped workforce store. The generic safety exam cannot qualify Miner-001; occupational evidence and an independent Veritas decision are required and no production work action is authorized.
 - `src/data/canonicalRegistry.ts` and `src/pages/TrainingAcademyPage.tsx` expose the same identity and unstarted curriculum in existing workforce views.
@@ -74,3 +74,32 @@ The implementation must not infer employment from the static directory entry, qu
 ## Engineering cycle checkpoint
 
 INVESTIGATE, DIAGNOSE, PLAN, IMPLEMENT, TEST, VALIDATE, REPAIR, RETEST, VERIFY, EVIDENCE, CHECKPOINT, CONTINUE are tracked separately. Source tests and CI qualify code behavior only. Independent Veritas is not performed by this contributor; no production receipt or Learning Ledger entry was created.
+
+## Phase II — executable mind and bounded synthetic training
+
+- `server/miner001/executableMind.mjs` is the preserved development-only reference kernel at source baseline `56af4e7530def14c10d40dd950e7f6c159c0c914`. It executes bounded fixed-width arithmetic and SHA-256/SHA-256d traces; it is not native LCE, a worker, or a production fallback.
+- `server/miner001/referenceOracle.ts` calculates fixed-width operations with `BigInt` and digest outputs with Node crypto. The genesis block-header vector verifies the expected digest and inclusive Bitcoin little-endian target boundary. The computational graph independently compares final SHA-256d output. Its intermediate-trace node checks shape only; it does not claim independent per-round mathematical verification.
+- `server/miner001/computationalGraph.ts` implements the synthetic responsibility graph, exact 80-byte header handling, bounded disjoint nonce partitions, target checks, diagnostics, and evidence digests. The nonce range clamps safely at `0xffffffff`.
+- `server/miner001/trainingEngine.ts` defines the employee lifecycle, deterministic objectives, seven curriculum exercise paths, bounded resource accounting, idempotent campaign identities, interruption reconciliation, and explicit production-denial behavior. Campaign A has a 1,000-exercise synthetic limit. Campaigns B-D remain at zero current synthetic allocation pending resource review. The 1,000-exercise limit is not a Resource Governor lease or production authorization.
+- `Miner001DigitalBrainAdapter` is only an interface. The atomic, checksum-verified file adapter in `tests/miner001-training-engine.test.mjs` is explicitly `SYNTHETIC_TEST_ADAPTER`; it is not the original Digital Brain or Continuum. Tests reopen the checkpoint, verify replay idempotency, and reconcile a saved evaluation after a simulated persistence interruption. No live employee namespace was written.
+- `src/pages/TrainingAcademyPage.tsx` now shows Miner-001 node, campaign, and authority readiness from the source manifest. It labels the view as non-live and does not display test results as employee qualifications.
+
+## Mining Workforce Pilot dossiers and curricula
+
+The eight existing Pilot identities each have a role-specific dossier and five-stage synthetic curriculum under `server/miningWorkforce/employees/`. The roster remains linked to the canonical workforce identities and existing action boundaries. The test runner evaluates injected synthetic scenarios only; no result changes enrollment, employment, qualification, authority, dispatch, receipts, or Learning admission.
+
+## Phase II disposition
+
+| Capability | State |
+|---|---|
+| Eight Mining Workforce Pilot source dossiers and curricula | Implemented; source/test only |
+| Seven Miner-001 curriculum exercise paths | Implemented and exercised as bounded synthetic fixtures |
+| Campaign A execution | 1,000 deterministic fundamental exercises; independent BigInt oracle; synthetic only |
+| Campaigns B-D | Proposed; zero current synthetic allocation pending resource review |
+| Durable synthetic checkpoint and replay recovery | Verified using the isolated test adapter; not the original Digital Brain |
+| Final SHA-256d and Bitcoin target checks | Independent Node-crypto reference and exact inclusive comparison tested |
+| Intermediate SHA-256 rounds | Trace structure checked; independent round-by-round oracle remains outstanding |
+| Tablet/Training Academy readiness | Source-backed status visible; no live Runtime or employee-state readback |
+| Independent Veritas / production enrollment / mining | Not connected, not admitted, not qualified, and not authorized |
+
+Validation on current `main` passed the full repository suite (79/79), `npm run lint`, `npm run build`, and `npm run validate:headers`. The build reported the existing Vite native-config and large-chunk warnings. These checks qualify repository behavior only; an independent Veritas decision and live production qualification remain outstanding.

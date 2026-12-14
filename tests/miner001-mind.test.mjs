@@ -19,6 +19,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { executeNode, syntheticDigest, runSyntheticCampaign } from '../server/miner001/executableMind.mjs';
+import {
+  executeMiner001BlockHeaderGraph,
+  executeMiner001Node,
+} from '../server/miner001/computationalGraph.ts';
+import {
+  sha256dReference,
+  toLowerHex,
+} from '../server/miner001/referenceOracle.ts';
 
 test('Miner-001 executes 1000 generated fundamental exercises against BigInt oracle', () => {
  const report=runSyntheticCampaign({seed:42});
@@ -60,4 +68,40 @@ test('Miner-001 rejects invalid words, counts, operations, arity and bounds', ()
  assert.throws(()=>syntheticDigest(new Uint8Array(257)));
  assert.throws(()=>runSyntheticCampaign({exercises:1001}));
  assert.throws(()=>runSyntheticCampaign({stage:'PRODUCTION'}));
+});
+
+test('block-header graph verifies the SHA-256d digest and inclusive Bitcoin target independently', () => {
+ const header=Buffer.from('0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001d1dac2b7c','hex');
+ const digestBytes=sha256dReference(header);
+ const digestHex=toLowerHex(digestBytes);
+ assert.equal(header.length,80);
+ assert.equal(digestHex,'6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000');
+ const target=Array.from(digestBytes).reverse().map(byte=>byte.toString(16).padStart(2,'0')).join('');
+ const equalTarget=executeMiner001BlockHeaderGraph(header,target);
+ assert.equal(equalTarget.digestHex,digestHex);
+ assert.equal(equalTarget.targetSatisfied,true);
+ const lowerTarget=(BigInt(`0x${target}`)-1n).toString(16).padStart(64,'0');
+ assert.equal(executeMiner001BlockHeaderGraph(header,lowerTarget).targetSatisfied,false);
+ assert.ok(equalTarget.nodeEvidence.some((item)=>item.nodeId==='FINAL_DIGEST_VALIDATION'));
+});
+
+test('graph trace validation is structural, while nonce partitions remain valid at uint32 max', () => {
+ const validation=executeMiner001Node('INTERMEDIATE_STATE_VALIDATION',{
+  schedule:[Array(64).fill(0)],
+  rounds:[Array.from({length:64},()=>Array(8).fill(0))],
+ });
+ assert.equal(validation.valid,true);
+ assert.equal(validation.validation,'TRACE_STRUCTURE_ONLY_NOT_INDEPENDENT_MATHEMATICAL_VERIFICATION');
+ assert.throws(()=>executeMiner001Node('INTERMEDIATE_STATE_VALIDATION',{schedule:[],rounds:[]}),/INVALID_TRACE_STRUCTURE/);
+
+ const header=Buffer.from('0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001dffffffff','hex');
+ const graph=executeMiner001BlockHeaderGraph(header);
+ assert.equal(graph.headerByteLength,80);
+ assert.equal(graph.digestHex,toLowerHex(sha256dReference(header)));
+ const partitions=executeMiner001Node('NONCE_PARTITIONING',{
+  startNonce:0xffffffff,
+  endNonce:0xffffffff,
+  workerCount:1,
+ });
+ assert.deepEqual(partitions,[{workerIndex:0,startNonce:'4294967295',endNonce:'4294967295'}]);
 });
