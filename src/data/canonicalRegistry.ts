@@ -29,6 +29,7 @@ import type {
   ProvenanceMetadata,
   VeritasEvidenceRecord,
 } from '../types/workforce.ts';
+import { MINER_001_EMPLOYEE_IDENTITY } from '../../server/miner001/employee.ts';
 
 const publicAsset = (path: string) => `${import.meta.env?.BASE_URL ?? '/'}${path}`;
 
@@ -792,6 +793,50 @@ export const EMPLOYEES: EmployeeRecord[] = [
     learningHistory: [],
     evidenceRecords: [],
     provenance: PROPOSED_PROVENANCE('Mining Workforce Pilot Spec', 'PILOT-MIN-008'),
+  },
+  {
+    id: MINER_001_EMPLOYEE_IDENTITY.employeeId,
+    canonicalId: MINER_001_EMPLOYEE_IDENTITY.canonicalId,
+    badgeCode: MINER_001_EMPLOYEE_IDENTITY.badgeCode,
+    name: MINER_001_EMPLOYEE_IDENTITY.name,
+    occupation: MINER_001_EMPLOYEE_IDENTITY.occupation,
+    departmentId: MINER_001_EMPLOYEE_IDENTITY.departmentId,
+    departmentName: MINER_001_EMPLOYEE_IDENTITY.departmentName,
+    category: 'Digital Worker',
+    avatarVariant: 'employee',
+    supervisor: 'Director of Mining Operations',
+    jobDescription: MINER_001_EMPLOYEE_IDENTITY.operationalObjective,
+    currentAssignment: 'Synthetic occupational curriculum design; production qualification pending.',
+    employmentStatus: 'PENDING_ENROLLMENT',
+    qualificationStatus: 'NOT_QUALIFIED',
+    authorizedTools: ['Employee Profile Read-Only', 'Synthetic Training Fixtures (non-production)'],
+    approvedSkills: [],
+    modelBinding: {
+      modelId: MINER_001_EMPLOYEE_IDENTITY.modelBinding.modelId,
+      role: 'Unbound',
+      gatewayStatus: 'NOT_CONNECTED',
+    },
+    operationalAuthority: 'NO_PRODUCTION_AUTHORITY',
+    operationalLimits:
+      'Synthetic training only. No local production hashing, LCE dispatch, resource admission, physical GPU, treasury access, Veritas certification, or receipt issuance.',
+    memoryNamespace: '/leeway/mining/leeway-miner-001 (namespace not provisioned)',
+    revocationState: 'NOT_PROVISIONED',
+    worldAvatarRef: 'world://leeway-mining/employees/LEEWAY-MINER-001',
+    isMiningPilot: false,
+    educationStep: 0,
+    performanceSummary:
+      'No actual or production-qualified SHA-256d throughput measured. Creator P1200 objectives remain targets; synthetic vectors are not mining activity.',
+    learningHistory: [],
+    evidenceRecords: [
+      {
+        id: 'OBS-MINER-001-IDENTITY',
+        type: 'Source Identity Definition',
+        status: 'PROPOSED_CONFIG',
+        summary: 'Canonical deterministic mining-specialist identity is defined; enrollment, occupational qualification, Runtime binding, Veritas, and production execution are not established.',
+        timestamp: '2026-12-13',
+      },
+    ],
+    provenance: PROPOSED_PROVENANCE('LEEWAY-MINNIG-COMPANY source registry', 'LEEWAY-MINER-001-SOURCE-IDENTITY'),
   },
   // === KEY COMPANY-WIDE PROPOSED DEPARTMENT LEADS ===
   {
