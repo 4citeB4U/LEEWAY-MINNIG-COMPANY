@@ -83,7 +83,9 @@ export function createKrakenTreasuryMonitor({ getCredential, nextNonce, transpor
     if (busy) fail('KRAKEN_MONITOR_BUSY');
     busy = true;
     try {
-      const credential = await getCredential();
+      let credential;
+      try { credential = await getCredential(); }
+      catch { fail('KRAKEN_CREDENTIAL_UNAVAILABLE'); }
       if (!record(credential) || typeof credential.apiKey !== 'string' ||
           !/^[A-Za-z0-9+/=]{1,256}$/.test(credential.apiKey) ||
           typeof credential.apiSecret !== 'string' ||
@@ -99,7 +101,9 @@ export function createKrakenTreasuryMonitor({ getCredential, nextNonce, transpor
         const request = async (kind, params = {}) => {
           const path = paths[kind];
           if (!Object.hasOwn(paths, kind)) fail('KRAKEN_OPERATION_DENIED');
-          const nonce = await nextNonce();
+          let nonce;
+          try { nonce = await nextNonce(); }
+          catch { fail('KRAKEN_NONCE_UNAVAILABLE'); }
           if (typeof nonce !== 'string' || !/^[1-9][0-9]{0,18}$/.test(nonce) ||
               BigInt(nonce) <= lastNonce || BigInt(nonce) > 9223372036854775807n) {
             fail('KRAKEN_NONCE_INVALID');
