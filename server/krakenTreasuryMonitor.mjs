@@ -1,4 +1,5 @@
 /*
+ * ROBERT — ChatGPT outside support contributor (header correction, 2026-12-16).
  * LEEWAY HEADER — DO NOT REMOVE
  * REGION: WORKFORCE.SERVER.TREASURY.KRAKEN
  * TAG: LEEWAY.MINING.TREASURY.KRAKEN.MONITOR.V1
@@ -13,7 +14,7 @@
  * OWNERSHIP: Leonard Lee — The Creator / LeeWay Industries
  * AGENTS: agent-cfo-treasury, agent-wallet-ledger
  * AUTHORITY: LeeWay Standards; original Mining Company Treasury and Runtime Fabric.
- * LICENSE: PROPRIETARY (matches existing Treasury source).
+ * LICENSE: PROPRIETARY
  */
 import { createHash, createHmac } from 'node:crypto';
 
