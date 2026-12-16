@@ -142,3 +142,14 @@ test('oversized response denied', async () => {
 test('missing composition binding is denied before any operation', () => {
   assert.throws(() => createKrakenTreasuryMonitor(), /KRAKEN_TRUSTED_BINDING_REQUIRED/);
 });
+
+test('custody errors are redacted and no provider request is performed', async () => {
+  const transport = async () => assert.fail('Unexpected request');
+  for (const [getCredential, nextNonce, expected] of [
+    [async () => { throw new Error('PRIVATE_FIXTURE'); }, async () => '1', /KRAKEN_CREDENTIAL_UNAVAILABLE/],
+    [async () => ({ apiKey, apiSecret: secret }), async () => { throw new Error('PRIVATE_FIXTURE'); }, /KRAKEN_NONCE_UNAVAILABLE/]
+  ]) {
+    const monitor = createKrakenTreasuryMonitor({ getCredential, nextNonce, transport });
+    await assert.rejects(monitor.snapshot(), error => expected.test(error.message) && !error.message.includes('PRIVATE_FIXTURE'));
+  }
+});
